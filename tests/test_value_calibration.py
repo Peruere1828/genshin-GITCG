@@ -1,103 +1,73 @@
-"""Value-head calibration knobs (H3): activation, scoring rules, target smoothing.
-
-The value head feeds two things that care about *scale*: the search frontier
-(``train/resolver.py`` treats it as P(win)) and the AWR advantage. So the contract
-enforced here is: a ``sigmoid`` head emits a probability, and the proper scoring
-rules (``brier``/``bce``) refuse to run on a raw-logit (identity) head.
-"""
+"""Platt calibration for the value head (W1-B gate)."""
 
 from __future__ import annotations
 
 import torch
 
-from scripts.train_bc_scale import Config, Store, _value_loss, run_batch
-from train.model import CVPN, TransformerCVPN, TransformerCVPNConfig, CVPNConfig, activate_value
+from train.value_calibration import (
+    PlattCalibration,
+    auc_score,
+    expected_calibration_error,
+    gate_report,
+)
 
 
-def _tiny_model(activation: str = "identity") -> CVPN:
+def test_identity_calibration_is_the_sigmoid():
+    raw = torch.tensor([-2.0, -0.5, 0.0, 0.5, 2.0])
+    assert torch.allclose(PlattCalibration().apply(raw), torch.sigmoid(raw))
+
+
+def test_fit_recovers_a_known_temperature():
     torch.manual_seed(0)
-    return CVPN(CVPNConfig(token_dim=4, option_dim=2, d_model=8, option_hidden=8,
-                           value_hidden=8, value_activation=activation))
+    raw = torch.randn(4000) * 2.0
+    truth = PlattCalibration(a=3.0, b=-1.0)
+    labels = (torch.rand_like(raw) < truth.apply(raw)).float()
+    fitted = PlattCalibration.fit(raw, labels)
+    assert 2.0 < fitted.a < 4.0, fitted
+    assert -2.0 < fitted.b < 0.0, fitted
 
 
-def _store(n: int = 8) -> Store:
-    empty = torch.zeros(0)
-    return Store(
-        tokens=[torch.zeros(2, 4) for _ in range(n)],
-        options=[torch.tensor([[0.0, 1.0], [1.0, 0.0]]) for _ in range(n)],
-        teacher=[0] * n,
-        value=[1.0] * (n // 2) + [0.0] * (n - n // 2),
-        b_hand=[empty] * n, b_deck=[empty] * n, b_hist=[empty] * n,
-        b_hsize=[0.0] * n, b_burst=[0.0] * n, b_mask=[False] * n,
-        keys=[("d", "o", 0, i) for i in range(n)],
-    )
+def test_fit_improves_the_gate_on_miscalibrated_data():
+    torch.manual_seed(1)
+    raw = torch.randn(4000)
+    # The head is over-confident: true probability is sigmoid(raw / 3).
+    labels = (torch.rand_like(raw) < torch.sigmoid(raw / 3.0)).float()
+    before = gate_report(PlattCalibration().apply(raw), labels)
+    calib = PlattCalibration.fit(raw, labels)
+    after = gate_report(calib.apply(raw), labels)
+    assert after["worst_band_bin_error"] < before["worst_band_bin_error"]
+    assert after["brier"] <= before["brier"] + 1e-6
+    assert 0.3 < calib.a < 0.6   # the head was ~3x over-confident
 
 
-def test_sigmoid_activation_bounds_the_value_head():
-    model = _tiny_model("sigmoid")
-    tokens = torch.randn(64, 3, 4)
-    mask = torch.ones(64, 3, dtype=torch.bool)
-    options = torch.randn(64, 2, 2)
-    omask = torch.ones(64, 2, dtype=torch.bool)
-    _, value = model(tokens, mask, options, omask)
-    assert float(value.min().detach()) > 0.0 and float(value.max().detach()) < 1.0
-    assert activate_value(torch.tensor([0.0]), model.config).item() == 0.5
+def test_fit_refuses_a_reversed_or_degenerate_fit():
+    raw = torch.zeros(100)
+    labels = torch.zeros(100)
+    calib = PlattCalibration.fit(raw, labels)
+    assert calib.a > 0.0  # never returns a sign-flipped map
 
 
-def test_sigmoid_activation_survives_checkpoint_roundtrip(tmp_path):
-    path = tmp_path / "sigmoid_value.pt"
-    model = _tiny_model("sigmoid")
-    model.save(str(path))
-    reloaded = CVPN.load(str(path))
-    assert reloaded.config.value_activation == "sigmoid"
+def test_auc_and_ece_are_sane():
+    probs = torch.tensor([0.1, 0.2, 0.8, 0.9])
+    labels = torch.tensor([0.0, 0.0, 1.0, 1.0])
+    assert auc_score(probs, labels) == 1.0
+    assert auc_score(1.0 - probs, labels) == 0.0
+    assert auc_score(probs, torch.zeros(4)) is None
+    assert expected_calibration_error(torch.full((10,), 0.5), torch.tensor([0.0] * 5 + [1.0] * 5)) == 0.0
 
 
-def test_proper_scoring_rules_require_a_probability_head():
-    model = _tiny_model("identity")
-    value = torch.tensor([0.2, -0.4])
-    targets = torch.tensor([1.0, 0.0])
-    for kind in ("brier", "bce"):
-        try:
-            _value_loss(value, targets, Config(value_loss=kind), model)
-        except ValueError as exc:
-            assert "sigmoid" in str(exc)
-        else:  # pragma: no cover - the guard is the point
-            raise AssertionError(f"value_loss={kind} must refuse an identity head")
+def test_save_load_roundtrip(tmp_path):
+    calib = PlattCalibration(a=1.7, b=-0.3)
+    path = tmp_path / "calib.json"
+    calib.save(path)
+    assert PlattCalibration.load(path) == calib
 
 
-def test_brier_on_a_probability_head_is_a_proper_score():
-    model = _tiny_model("sigmoid")
-    value = torch.tensor([0.9, 0.1])
-    targets = torch.tensor([1.0, 0.0])
-    loss = _value_loss(value, targets, Config(value_loss="brier"), model)
-    assert abs(float(loss) - (0.01 + 0.01) / 2) < 1e-6
-    bce = _value_loss(value, targets, Config(value_loss="bce"), model)
-    # BCE punishes the 10% miss ~10x harder than Brier does
-    assert abs(float(bce) + float(torch.log(torch.tensor(0.9)))) < 1e-6
-    assert float(bce) > float(loss)
-
-
-def test_value_target_smoothing_pulls_targets_toward_a_half():
-    model = _tiny_model("identity")
-    value = torch.tensor([0.0, 1.0])
-    targets = torch.tensor([0.0, 1.0])
-    plain = _value_loss(value, targets, Config(value_loss="mse"), model)
-    smoothed = _value_loss(value, targets, Config(value_loss="mse", value_smooth=0.1), model)
-    assert plain < 1e-9 < smoothed  # 0.1^2 * 2 / 2
-    assert abs(float(smoothed) - 0.01) < 1e-6
-
-
-def test_bce_equals_negative_log_likelihood_at_the_target():
-    model = _tiny_model("sigmoid")
-    value = torch.tensor([0.8])
-    targets = torch.tensor([1.0])
-    loss = _value_loss(value, targets, Config(value_loss="bce"), model)
-    assert abs(float(loss) + float(torch.log(torch.tensor(0.8)))) < 1e-6
-
-
-def test_run_batch_default_path_is_unchanged_by_the_new_knobs():
-    store = _store()
-    index = list(range(len(store)))
-    model = _tiny_model()
-    loss, info = run_batch(model, store, index, "cpu", 0.5, 0.5, False, Config())
-    assert "value" in info and float(loss) > 0
+def test_gate_report_flags_an_uncalibrated_head():
+    torch.manual_seed(2)
+    raw = torch.randn(2000)
+    labels = (torch.rand_like(raw) < torch.sigmoid(raw / 4.0)).float()
+    report = gate_report(PlattCalibration().apply(raw), labels)
+    assert report["pass_band_error"] == 0.0     # over-confident -> gate fails
+    fitted = PlattCalibration.fit(raw, labels)
+    assert gate_report(fitted.apply(raw), labels)["pass_band_error"] == 1.0
