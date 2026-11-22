@@ -6,8 +6,8 @@ One row per deck: the best certified arm (highest paired delta, then pooled rate
 | deck | pooled | expert | delta | 95% CI | pairs | matchups <45% | gate | arm |
 |---|---|---|---|---|---|---|---|---|
 | double_geo_navia | 0.8800 | 0.7125 | +0.1675 | [+0.134,+0.201] | 800 | 0 | PASS | `final20_dgeo` |
-| shenhe_double_swirl | 0.7569 | 0.6581 | +0.0988 | [+0.074,+0.124] | 1600 | 1 | PASS | `cert_shenhe2_s10500` |
-| unyielding_geo | 0.9087 | 0.8538 | +0.0550 | [+0.027,+0.083] | 800 | 0 | PASS | `final20_ungeo` |
+| shenhe_double_swirl | 0.7675 | 0.6706 | +0.0969 | [+0.073,+0.121] | 1600 | 1 | PASS | `cert_shenhe2_s10700` |
+| unyielding_geo | 0.9106 | 0.8331 | +0.0775 | [+0.057,+0.098] | 1600 | 0 | PASS | `cert_ungeo3_s10800` |
 | dvalin_bonk | 0.7738 | 0.7288 | +0.0450 | [+0.014,+0.076] | 800 | 1 | PASS | `screen_r7_lr2e5_s10200` |
 | skirk_ayaka_navia | 0.2275 | 0.1875 | +0.0400 | [-0.011,+0.091] | 400 | 16 | fail | `screen_alld_skirk_ayaka_navia` |
 | electro_manifestation_nuke | 0.7175 | 0.6875 | +0.0300 | [-0.021,+0.081] | 400 | 3 | fail | `rl_electro2_electro_manifestation_nuke` |
