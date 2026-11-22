@@ -38,6 +38,10 @@ neural 选手 + 脚本对手、10 worker）在 `GITCG_NOTIFY_MODE=coalesce` 下�
 | 选手胜场 | 830 vs **830**（0.5188 vs 0.5188） |
 | 用时 | 1600 局 **10 分 46 秒**（此前同规模耗时约两倍） |
 
+带 baseline + 门禁的整套认证也复现了一遍（`cert_dgeo_s11200_coalgates`，1600 配对局 + 同规模
+baseline）：`summary` / `paired_vs_baseline` / `gates` 三个块与 full 模式的
+`cert_dgeo_s11200` **完全相同**（pooled 0.88125、Δ +0.186875 [+0.163,+0.211]、PASS）。
+
 ## 提速（单进程、CPU 时间，加载抖动下最稳的口径）
 
 | 模式 | CPU s/局 | 相对 |
@@ -68,6 +72,12 @@ neural 选手 + 脚本对手、10 worker）在 `GITCG_NOTIFY_MODE=coalesce` 下�
 
 因此原先"4–10×"的估计**下调为 1.7–2.5×**，并把 C++ 移植的判据改成"它是否真的让 mutation 变便宜"
 （接它做 A/B 时，用同一套 `check_notify_parity` 口径比 `cpu s/局`，别比它 README 的 22×）。
+
+## 默认值
+
+`envs.match.DEFAULT_NOTIFY_MODE` 现在默认 **coalesce**（可用 `GITCG_NOTIFY_MODE=full` 退回）。
+仍固定 `full` 的三处：`record_events=True`（PvE 五星判定，`run_match` 会直接拒绝 coalesce）、
+`scripts/probe_stall.py`、以及任何读 `notification.mutation` 的工具。
 
 ## 复现
 

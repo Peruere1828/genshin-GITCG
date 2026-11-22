@@ -212,11 +212,13 @@ python -m scripts.datafirst_bc_train --store-cache <selfplay store> \
 `notifyOneImpl` 只置 `pendingNotify[who]`，新增的 `flushPendingNotify(who)` 在 **`rpc()` 内、
 调用 `io.rpc` 之前**把当前状态发给该座位一次。决策时看到的状态与逐 mutation 契约**逐位相同**。
 
+**默认已开**（`envs.match.DEFAULT_NOTIFY_MODE = "coalesce"`）；`GITCG_NOTIFY_MODE=full`
+可退回上游行为。仍在 `full` 的只有三处：`record_events=True`（PvE 五星判定）、`scripts/probe_stall.py`、
+以及任何读 `notification.mutation` 的调试工具。
+
 ```bash
-SKIP_IMAGE=1 SKIP_MATERIALIZE=1 bash engine-overlay/scripts/build-in-docker.sh  # 增量 ~2 min
-bash engine-overlay/scripts/install-lib.sh
 python -m scripts.check_notify_parity --games 20      # 门禁：必须全一致
-GITCG_NOTIFY_MODE=coalesce python -m envs.benchmark --games 40 --workers 10
+python -m envs.benchmark --games 40 --workers 10      # 新机/新引擎后重测
 ```
 
 **实测**：单进程 CPU **1.73×**（11.6 → 6.7 s/局）；10 worker 聚合 3,560 → **5,721 局/h（1.61×）**；

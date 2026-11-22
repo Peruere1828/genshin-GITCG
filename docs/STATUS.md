@@ -81,8 +81,9 @@
 - **model selection**：`val_ce` early stop + 小样本配对引擎 screen + 冻结认证种子；**不看 val_acc**。
 - **引擎通知口径（2026-11-22）**：`GITCG_NOTIFY_MODE=coalesce` 把"每 mutation 导出全量状态"合并到
   "每决策导出一次"，**同引擎 1.73×**（10 worker 1.61×）；1600 局生产路径逐行一致（`cert_dgeo_s11200`
-  重跑：0 处不一致、胜场 830 vs 830）。默认仍是 `full`（上游行为）；用 coalesce 跑出的结果
-  必须在报告里写明这个口径（它已进 `runtime_metadata`）。见 `docs/PLAYBOOK.md §7.8`。
+  重跑：0 处不一致、胜场 830 vs 830）。**默认已是 coalesce**；`GITCG_NOTIFY_MODE=full` 退回上游行为
+  （PvE 五星判定 / `probe_stall` 仍固定 full）。报告要写明这个口径（它已进 `runtime_metadata`）。
+  见 `docs/PLAYBOOK.md §7.8`。
 
 ## 6. 阻塞与已知风险
 

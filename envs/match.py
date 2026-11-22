@@ -58,7 +58,7 @@ ATTR_NOTIFY_MODE = int(getattr(low_level, "ATTR_NOTIFY_MODE", 2100))
 # — see reports/explore/notify_coalesce_20261122.md). Env-driven so a run's mode
 # can be switched without touching every caller, and the mode lands in run
 # metadata (common.lock.runtime_metadata) so a report can state its 口径.
-DEFAULT_NOTIFY_MODE = os.environ.get("GITCG_NOTIFY_MODE", "full")
+DEFAULT_NOTIFY_MODE = os.environ.get("GITCG_NOTIFY_MODE", "coalesce")
 
 # Engine CreateParam attribute that pins the first player (the seat whose turn starts
 # the game). Only builds carrying the overlay's first-player change export it; a

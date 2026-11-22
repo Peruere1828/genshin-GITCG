@@ -610,6 +610,8 @@ def analyse(
             record_decisions=True,
             record_final_state=True,
             stage_rules=stage_rules_json(stage.name) if stage_rules else None,
+            # ProbePlayer reads the per-mutation stream -> pin the upstream contract.
+            notify_mode="full",
         )
     finally:
         match_mod.PolicyPlayer = original

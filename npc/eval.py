@@ -164,6 +164,9 @@ def run_npc_match(
         record_events=True,
         record_final_state=True,
         stage_rules=stage_rules_json(stage.name) if stage_rules else None,
+        # The PvE star objectives read the per-mutation stream, which coalescing
+        # drops -> pin the upstream contract (see envs/match.py notify_mode).
+        notify_mode="full",
     )
     stars = evaluate_stage(stage, record)
     objective_keys = _objective_keys(stars.objectives)
