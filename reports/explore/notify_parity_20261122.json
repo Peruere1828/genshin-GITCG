@@ -1,0 +1,109 @@
+{
+  "kind": "notify_parity",
+  "games": 20,
+  "identical": 20,
+  "failed": 0,
+  "contestant": null,
+  "rows": [
+    {
+      "seed": 0,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 1,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 2,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 3,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 4,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 5,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 6,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 7,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 8,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 9,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 10,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 11,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 12,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 13,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 14,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 15,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 16,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 17,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 18,
+      "ok": true,
+      "issues": []
+    },
+    {
+      "seed": 19,
+      "ok": true,
+      "issues": []
+    }
+  ]
+}

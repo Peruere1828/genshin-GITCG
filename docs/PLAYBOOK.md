@@ -196,6 +196,38 @@ python -m scripts.datafirst_bc_train --store-cache <selfplay store> \
 判据：3 seeds 的 val_acc 极差 <1pp 且 KL <0.05 才算"稳"；再用 800 配对局筛选，
 Δ CI_low > 0 才进 1600 局认证。
 
+## 7.8 引擎吞吐：先合并 notify，别重写引擎
+
+**症状**：单核 0.23 局/s（819 局/h），比第三方 C++ 移植宣称的 6 局/s 慢 ~26×，看起来该重写。
+
+**先量**：`python -m scripts.profile_decision_path --games 8`（不改引擎、不改 `envs/`）。
+实测 8 局切四段：**引擎+绑定 95.8%**、上下文构造 2.5%、策略 1.4%、`on_notify` 0.3%
+（`reports/explore/engine_profile_20261122.md`）。
+
+**根因**：`mutator.notify()` 在**每一次 mutation** 后触发 → `game.ts:353 notifyOneImpl`
+对**两个座位各导出一次完整状态**（protobuf，1.1KB）→ FFI → Python 解码。一局 3,914 次
+（47 个/决策），而我们只在决策时刻读 1 次 —— **导出量是需求的 47×**。
+
+**做法**：overlay 里加 `GITCG_ATTR_NOTIFY_MODE`（游戏属性 2100）。开合并后
+`notifyOneImpl` 只置 `pendingNotify[who]`，新增的 `flushPendingNotify(who)` 在 **`rpc()` 内、
+调用 `io.rpc` 之前**把当前状态发给该座位一次。决策时看到的状态与逐 mutation 契约**逐位相同**。
+
+```bash
+SKIP_IMAGE=1 SKIP_MATERIALIZE=1 bash engine-overlay/scripts/build-in-docker.sh  # 增量 ~2 min
+bash engine-overlay/scripts/install-lib.sh
+python -m scripts.check_notify_parity --games 20      # 门禁：必须全一致
+GITCG_NOTIFY_MODE=coalesce python -m envs.benchmark --games 40 --workers 10
+```
+
+**实测**：单进程 CPU **1.73×**（11.6 → 6.7 s/局）；10 worker 聚合 3,560 → **5,721 局/h（1.61×）**；
+notification 47 → 1.0 个/决策。等价性：`check_notify_parity` 在 scripted 20 局、neural 5 局上
+**胜负/回合/决策码序列/合法选项顺序/终局 JSON 全一致**。`GITCG_NOTIFY_MODE` 会进
+`runtime_metadata`，报告要写这个口径。
+
+**别做的事**：不要为此重写引擎。合并后剩下的 ~60% 是"每次 mutation 复制状态"（immer 写时复制），
+与语言无关；换 C++ 只在换成廉价 mutation 表示（arena/结构共享）时才有额外收益。
+`record_events=True` / `probe_stall` / PvE 要 mutation 流，必须留在 `full` 模式。
+
 ## 8. 不要写进 PLAYBOOK 的东西
 
 - 只有一次 run、没有独立种子复验的 +Δ。

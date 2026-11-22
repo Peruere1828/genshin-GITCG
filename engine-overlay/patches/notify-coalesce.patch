@@ -1,0 +1,114 @@
+# notify-coalesce：把逐 mutation 的全量状态导出合并到决策点。顺序：先 stage-rules.patch，再本补丁。
+# 基准 = 应用过 stage-rules.patch 的 v0.21.0 引擎树：git apply -p1 后与 engine-overlay/overlay/ 内容一致。
+# 见 reports/explore/engine_profile_20261122.md 与 reports/explore/notify_coalesce_20261122.md。
+#
+diff --git a/packages/cbinding/js/constant.ts b/packages/cbinding/js/constant.ts
+index 5e5b3fc..cad9a0d 100644
+--- a/packages/cbinding/js/constant.ts
++++ b/packages/cbinding/js/constant.ts
+@@ -26,6 +26,16 @@ export const GITCG_ATTR_STATE_CONFIG_MAX_DICE_COUNT = 109;
+ export const GITCG_ATTR_CREATEPARAM_NO_SHUFFLE_0 = 2000;
+ export const GITCG_ATTR_CREATEPARAM_NO_SHUFFLE_1 = 2001;
+ export const GITCG_ATTR_CREATEPARAM_STAGE_RULES = 2002;
++/**
++ * Overlay: coalesce per-mutation notifications (0 = off, 1 = on).
++ *
++ * Off by default. When on, `notifyOneImpl` drops per-mutation state exports and
++ * the current state is exported once, right before each RPC. Our players only
++ * read `notification.state` at decision time, so a game sends ~1 notification
++ * per decision instead of ~47 (see reports/explore/engine_profile_20261122.md).
++ * Not usable for PvE/step-probe paths, which consume the mutation stream.
++ */
++export const GITCG_ATTR_NOTIFY_MODE = 2100;
+ 
+ export const GITCG_ATTR_PLAYER_ALWAYS_OMNI_0 = 3010;
+ export const GITCG_ATTR_PLAYER_ALWAYS_OMNI_1 = 3011;
+diff --git a/packages/cbinding/js/main.ts b/packages/cbinding/js/main.ts
+index affefb8..e8c6b7e 100644
+--- a/packages/cbinding/js/main.ts
++++ b/packages/cbinding/js/main.ts
+@@ -593,6 +593,10 @@ export class Game {
+   }
+   setAttribute(attribute: number, value: number) {
+     switch (attribute) {
++      case c.GITCG_ATTR_NOTIFY_MODE: {
++        this.#game.notifyCoalesce = !!value;
++        break;
++      }
+       case c.GITCG_ATTR_PLAYER_ALLOW_TUNING_ANY_DICE_0: {
+         this.#game.players[0].config.allowTuningAnyDice = !!value;
+         break;
+diff --git a/packages/core/src/game.ts b/packages/core/src/game.ts
+index 71b801b..8bf7b29 100644
+--- a/packages/core/src/game.ts
++++ b/packages/core/src/game.ts
+@@ -285,6 +285,19 @@ export class Game {
+ 
+   public onPause: PauseHandler | null = null;
+   public onIoError: IoErrorHandler | null = null;
++  /**
++   * Overlay (notify-coalesce): drop per-mutation notifications and export the
++   * state once, immediately before each RPC.
++   *
++   * The upstream contract exports the *whole* state (for both seats) on every
++   * mutation — ~3,900 exports per game, ~47 per decision — while our policies
++   * only read `notification.state` at decision time. Measured share of a game's
++   * wall clock spent in that export pipeline: 95.8% (see
++   * reports/explore/engine_profile_20261122.md). Off by default because the
++   * mutation stream is what PvE event recording and the step probe consume.
++   */
++  public notifyCoalesce = false;
++  private pendingNotify: [boolean, boolean] = [false, false];
+ 
+   constructor(initialState: GameState, option: Partial<GameOption> = {}) {
+     this.logger = new DetailLogger();
+@@ -390,6 +403,15 @@ export class Game {
+ 
+   // private lastNotifiedState: [string, string] = ["", ""];
+   private notifyOneImpl(who: 0 | 1, opt: InternalNotifyOption) {
++    if (this.notifyCoalesce) {
++      // Defer: the state will be exported once, right before the next RPC.
++      this.pendingNotify[who] = true;
++      return;
++    }
++    this.notifyOneNow(who, opt);
++  }
++  /** Export `opt.state` to `who` immediately, bypassing coalescing. */
++  private notifyOneNow(who: 0 | 1, opt: InternalNotifyOption) {
+     const playerIo = this.players[who].io;
+     const stateMutations = opt.stateMutations
+       .map((m) => exposeMutation(who, m))
+@@ -418,6 +440,25 @@ export class Game {
+     });
+   }
+ 
++  /**
++   * Coalescing flush: hand `who` the current state before it is asked to decide.
++   *
++   * This is what makes coalescing safe — the player's view at a decision point is
++   * exactly the state the per-mutation contract would have left it with.
++   */
++  private flushPendingNotify(who: 0 | 1) {
++    if (!this.notifyCoalesce || !this.pendingNotify[who]) {
++      return;
++    }
++    this.pendingNotify[who] = false;
++    this.notifyOneNow(who, {
++      state: this.state,
++      canResume: false,
++      stateMutations: [],
++      exposedMutations: [],
++    });
++  }
++
+   private mutatorNotifyHandler(opt: InternalNotifyOption) {
+     if (this._terminated) {
+       return;
+@@ -657,6 +698,7 @@ export class Game {
+     }
+     try {
+       this.setPlayerStatus(who, method);
++      this.flushPendingNotify(who);
+       const resp = await this.players[who].io.rpc(
+         createRpcRequest(method, request as any),
+       );

@@ -107,6 +107,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="policy spec for seat 0 (default: scripted expert for deck0)",
     )
+    parser.add_argument(
+        "--notify-mode",
+        default="full",
+        choices=["full", "coalesce"],
+        help="overlay notify mode (coalesce = state exported once per decision)",
+    )
     parser.add_argument("--out", default=None)
     args = parser.parse_args(argv)
 
@@ -126,7 +132,9 @@ def main(argv: list[str] | None = None) -> int:
             pol1 = expert_policy(args.deck1, seed=seed)
             before = dict(split.total)
             start = time.perf_counter()
-            record = run_match(deck0, deck1, pol0, pol1, seed=seed)
+            record = run_match(
+                deck0, deck1, pol0, pol1, seed=seed, notify_mode=args.notify_mode
+            )
             wall = time.perf_counter() - start
             delta = {k: split.total[k] - before.get(k, 0.0) for k in split.total}
             games.append(
@@ -185,6 +193,7 @@ def main(argv: list[str] | None = None) -> int:
         },
         "median_wall_per_game": round(statistics.median(g["wall"] for g in games), 3) if games else None,
         "policy_spec": args.contestant or f"expert:{args.deck0}",
+        "notify_mode": args.notify_mode,
     }
 
     print(

@@ -11,11 +11,15 @@ pybinding_version = "0.21.0"
 # 我们的引擎改动（engine-overlay/）叠加在上游 tag v0.21.0 源上；没有新的上游 commit。
 source_tag = "v0.21.0"
 source_commit = "c94826b4611a19f0057d667f7db3b0f9aaf68c7e"
-overlay_tree_sha256 = "3c0c18463a842650fe7b10accc3cc7dfb92cd92c7279ba351bb757fd1ffe8b44"
-libgitcg_sha256 = "da8e20201e6d2b5ab42ec6497a7dacd86cdd059b94b8dc4ee49a1ef3f8c8616a"
+overlay_tree_sha256 = "b24abd17bedeb98cf94ec620f676b60fc6ab42f48082930306c8541c7ba9bdbe"
+libgitcg_sha256 = "2528401fce965728a6203f05a24bfe277b9ccf4f15f7fe9cb73b238bab6620c4"
 libgitcg_bytes = 36632368
 stage_rules_patch = "engine-overlay/patches/stage-rules.patch"
-updated = "2026-11-17"
+notify_coalesce_patch = "engine-overlay/patches/notify-coalesce.patch"
+# 通知合并开关（游戏属性 2100）：默认 0 = 上游行为；1 = 每决策只导出一次状态。
+# 实测 1.73x（单进程 CPU），决策流/合法选项顺序/终局逐位一致（reports/explore/notify_coalesce_20261122.md）。
+notify_mode_attr = 2100
+updated = "2026-11-22"
 
 [cards]
 # 卡池数据版本：assets API `/api/v4/data/latest/CHS/all`，缓存于 data/assets/（不入库）

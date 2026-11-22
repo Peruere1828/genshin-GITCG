@@ -1,0 +1,657 @@
+{
+  "tag": "cert_dgeo_s11300",
+  "generated": "2026-11-22T05:20:35",
+  "protocol": {
+    "contestant": "neural:data/checkpoints/rl_dgeo3_double_geo_navia.pt",
+    "contestant_deck": "double_geo_navia",
+    "opponents": [
+      "natlan_battleship",
+      "klee_mavuika_mualani",
+      "superconduct_mika_attack",
+      "dual_mualani_stacks",
+      "superconduct_aggro",
+      "mualani_double_pyro",
+      "yelan_clorinde_ororon",
+      "electrocharged_moon",
+      "aywolfskirk",
+      "dvalin_bonk",
+      "shenhe_double_swirl",
+      "electro_manifestation_nuke",
+      "double_geo_navia",
+      "unyielding_geo",
+      "beidou_skirk_ayaka",
+      "skirk_chasca_freeze",
+      "skirk_ayaka_navia",
+      "ice_water_battleship",
+      "nahida_kokomi_raiden",
+      "trial_skirk_ayaka_navia"
+    ],
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39
+    ],
+    "match_seeds": [
+      11300,
+      11301,
+      11302,
+      11303,
+      11304,
+      11305,
+      11306,
+      11307,
+      11308,
+      11309,
+      11310,
+      11311,
+      11312,
+      11313,
+      11314,
+      11315,
+      11316,
+      11317,
+      11318,
+      11319,
+      11320,
+      11321,
+      11322,
+      11323,
+      11324,
+      11325,
+      11326,
+      11327,
+      11328,
+      11329,
+      11330,
+      11331,
+      11332,
+      11333,
+      11334,
+      11335,
+      11336,
+      11337,
+      11338,
+      11339
+    ],
+    "sides": [
+      0,
+      1
+    ],
+    "mode": "pure",
+    "workers": 10,
+    "base_seed": 11300,
+    "pooled_threshold": 0.5,
+    "floor": 0.45,
+    "strict_ci": true
+  },
+  "summary": {
+    "games": 1600,
+    "matches": 1600,
+    "pooled_rate": 0.894375,
+    "pooled_ci_low": 0.8783582947552716,
+    "pooled_ci_high": 0.9085024525903515,
+    "cluster_mean": 0.8943749999999999,
+    "cluster_ci_low": 0.8435704087669457,
+    "cluster_ci_high": 0.9451795912330542,
+    "cluster_boot_ci_low": 0.8456093750000001,
+    "cluster_boot_ci_high": 0.938125,
+    "per_opponent": {
+      "aywolfskirk": {
+        "games": 80,
+        "score": 75.0,
+        "rate": 0.9375,
+        "ci_low": 0.8618967084664824,
+        "ci_high": 0.9730110223020145,
+        "mean_rounds": 5.2875,
+        "mean_rounds_wins": 5.253333333333333,
+        "mean_rounds_losses": 5.8
+      },
+      "beidou_skirk_ayaka": {
+        "games": 80,
+        "score": 78.0,
+        "rate": 0.975,
+        "ci_low": 0.9133539994467789,
+        "ci_high": 0.9931172511018748,
+        "mean_rounds": 5.3375,
+        "mean_rounds_wins": 5.333333333333333,
+        "mean_rounds_losses": 5.5
+      },
+      "double_geo_navia": {
+        "games": 80,
+        "score": 67.0,
+        "rate": 0.8375,
+        "ci_low": 0.7415689513651669,
+        "ci_high": 0.9025027266562451,
+        "mean_rounds": 5.725,
+        "mean_rounds_wins": 5.6716417910447765,
+        "mean_rounds_losses": 6.0
+      },
+      "dual_mualani_stacks": {
+        "games": 80,
+        "score": 78.0,
+        "rate": 0.975,
+        "ci_low": 0.9133539994467789,
+        "ci_high": 0.9931172511018748,
+        "mean_rounds": 5.2125,
+        "mean_rounds_wins": 5.217948717948718,
+        "mean_rounds_losses": 5.0
+      },
+      "dvalin_bonk": {
+        "games": 80,
+        "score": 63.0,
+        "rate": 0.7875,
+        "ci_low": 0.6857763938182242,
+        "ci_high": 0.8628772578296451,
+        "mean_rounds": 5.7,
+        "mean_rounds_wins": 5.650793650793651,
+        "mean_rounds_losses": 5.882352941176471
+      },
+      "electro_manifestation_nuke": {
+        "games": 80,
+        "score": 66.0,
+        "rate": 0.825,
+        "ci_low": 0.7274225612441251,
+        "ci_high": 0.8927946101839012,
+        "mean_rounds": 4.9125,
+        "mean_rounds_wins": 4.893939393939394,
+        "mean_rounds_losses": 5.0
+      },
+      "electrocharged_moon": {
+        "games": 80,
+        "score": 58.0,
+        "rate": 0.725,
+        "ci_low": 0.618557347158301,
+        "ci_high": 0.8108237715226401,
+        "mean_rounds": 5.0,
+        "mean_rounds_wins": 5.017241379310345,
+        "mean_rounds_losses": 4.954545454545454
+      },
+      "ice_water_battleship": {
+        "games": 80,
+        "score": 80.0,
+        "rate": 1.0,
+        "ci_low": 0.954180263735425,
+        "ci_high": 1.0,
+        "mean_rounds": 5.3625,
+        "mean_rounds_wins": 5.3625,
+        "mean_rounds_losses": 0.0
+      },
+      "klee_mavuika_mualani": {
+        "games": 80,
+        "score": 73.0,
+        "rate": 0.9125,
+        "ci_low": 0.8302301722291654,
+        "ci_high": 0.95696854535256,
+        "mean_rounds": 5.1,
+        "mean_rounds_wins": 5.095890410958904,
+        "mean_rounds_losses": 5.142857142857143
+      },
+      "mualani_double_pyro": {
+        "games": 80,
+        "score": 70.0,
+        "rate": 0.875,
+        "ci_low": 0.7849700281693438,
+        "ci_high": 0.9306651696322249,
+        "mean_rounds": 5.0875,
+        "mean_rounds_wins": 5.085714285714285,
+        "mean_rounds_losses": 5.1
+      },
+      "nahida_kokomi_raiden": {
+        "games": 80,
+        "score": 63.0,
+        "rate": 0.7875,
+        "ci_low": 0.6857763938182242,
+        "ci_high": 0.8628772578296451,
+        "mean_rounds": 5.825,
+        "mean_rounds_wins": 5.634920634920635,
+        "mean_rounds_losses": 6.529411764705882
+      },
+      "natlan_battleship": {
+        "games": 80,
+        "score": 80.0,
+        "rate": 1.0,
+        "ci_low": 0.954180263735425,
+        "ci_high": 1.0,
+        "mean_rounds": 6.1625,
+        "mean_rounds_wins": 6.1625,
+        "mean_rounds_losses": 0.0
+      },
+      "shenhe_double_swirl": {
+        "games": 80,
+        "score": 69.0,
+        "rate": 0.8625,
+        "ci_low": 0.7703270280036946,
+        "ci_high": 0.9214536632044886,
+        "mean_rounds": 5.15,
+        "mean_rounds_wins": 5.101449275362318,
+        "mean_rounds_losses": 5.454545454545454
+      },
+      "skirk_ayaka_navia": {
+        "games": 80,
+        "score": 80.0,
+        "rate": 1.0,
+        "ci_low": 0.954180263735425,
+        "ci_high": 1.0,
+        "mean_rounds": 5.4625,
+        "mean_rounds_wins": 5.4625,
+        "mean_rounds_losses": 0.0
+      },
+      "skirk_chasca_freeze": {
+        "games": 80,
+        "score": 79.0,
+        "rate": 0.9875,
+        "ci_low": 0.9325356757603457,
+        "ci_high": 0.9977900813816939,
+        "mean_rounds": 5.625,
+        "mean_rounds_wins": 5.620253164556962,
+        "mean_rounds_losses": 6.0
+      },
+      "superconduct_aggro": {
+        "games": 80,
+        "score": 71.0,
+        "rate": 0.8875,
+        "ci_low": 0.7998158913432244,
+        "ci_high": 0.9396738130517298,
+        "mean_rounds": 5.7125,
+        "mean_rounds_wins": 5.71830985915493,
+        "mean_rounds_losses": 5.666666666666667
+      },
+      "superconduct_mika_attack": {
+        "games": 80,
+        "score": 76.0,
+        "rate": 0.95,
+        "ci_low": 0.878375474489178,
+        "ci_high": 0.9803867628727044,
+        "mean_rounds": 4.9,
+        "mean_rounds_wins": 4.868421052631579,
+        "mean_rounds_losses": 5.5
+      },
+      "trial_skirk_ayaka_navia": {
+        "games": 80,
+        "score": 80.0,
+        "rate": 1.0,
+        "ci_low": 0.954180263735425,
+        "ci_high": 1.0,
+        "mean_rounds": 5.4,
+        "mean_rounds_wins": 5.4,
+        "mean_rounds_losses": 0.0
+      },
+      "unyielding_geo": {
+        "games": 80,
+        "score": 48.0,
+        "rate": 0.6,
+        "ci_low": 0.4904526454814999,
+        "ci_high": 0.700383407265585,
+        "mean_rounds": 6.875,
+        "mean_rounds_wins": 6.5,
+        "mean_rounds_losses": 7.4375
+      },
+      "yelan_clorinde_ororon": {
+        "games": 80,
+        "score": 77.0,
+        "rate": 0.9625,
+        "ci_low": 0.8954510802560568,
+        "ci_high": 0.9871656636992113,
+        "mean_rounds": 5.2375,
+        "mean_rounds_wins": 5.246753246753247,
+        "mean_rounds_losses": 5.0
+      }
+    },
+    "quality": {
+      "decisions": 78160,
+      "fallbacks": 0,
+      "fallback_rate": 0.0,
+      "illegal_rate": 0.0,
+      "mean_rounds": 5.45375,
+      "mean_decisions_per_round": 8.957139582855833,
+      "draws": 0,
+      "draw_rate": 0.0,
+      "errors": 0,
+      "truncated": 0,
+      "invalid": 0,
+      "error_rate": 0.0,
+      "opponents_covered": 20
+    },
+    "floor": 0.45,
+    "floor_violations": []
+  },
+  "gates": {
+    "pooled_threshold": 0.5,
+    "pooled_pass": true,
+    "strict_ci": true,
+    "floor": 0.45,
+    "floor_mode": "wilson_low_d25",
+    "floor_pass": true,
+    "floor_violations": [],
+    "floor_exempt": [],
+    "clean_pass": true,
+    "pass": true
+  },
+  "rating_anchored": {
+    "rating": 1961.4427432354278,
+    "ci_low": 1932.8883849391723,
+    "ci_high": 1992.8263926627126,
+    "n_games": 1600,
+    "mean_expected_score": 0.894375
+  },
+  "anchors_source": "/home/ubuntuaaa/projects/genshin-GITCG/reports/arena/20261008T163940_full_matrix_20x20.json",
+  "elo_online": {
+    "neural:data/checkpoints/rl_dgeo3_double_geo_navia.pt": 1960.8124987677684,
+    "pool:natlan_battleship": 1275.0381048968002,
+    "pool:klee_mavuika_mualani": 1432.4605354184455,
+    "pool:superconduct_mika_attack": 1434.5126633277364,
+    "pool:dual_mualani_stacks": 1435.0347435105064,
+    "pool:superconduct_aggro": 1525.5775851751512,
+    "pool:mualani_double_pyro": 1509.3345927817318,
+    "pool:yelan_clorinde_ororon": 1449.610479539106,
+    "pool:electrocharged_moon": 1651.3225745578643,
+    "pool:aywolfskirk": 1431.9476478832028,
+    "pool:dvalin_bonk": 1567.4770703047518,
+    "pool:shenhe_double_swirl": 1485.4272511952204,
+    "pool:electro_manifestation_nuke": 1522.870634599864,
+    "pool:double_geo_navia": 1505.5180787959748,
+    "pool:unyielding_geo": 1630.966193872911,
+    "pool:beidou_skirk_ayaka": 1349.2361974578455,
+    "pool:skirk_chasca_freeze": 1406.2757908897245,
+    "pool:skirk_ayaka_navia": 1420.593109370299,
+    "pool:ice_water_battleship": 1441.4862530179694,
+    "pool:nahida_kokomi_raiden": 1646.3578001203953,
+    "pool:trial_skirk_ayaka_navia": 1418.1401945167313
+  },
+  "best_response": {
+    "worst_opponent": "unyielding_geo",
+    "worst_rate": 0.6,
+    "pool_mean_rate": 0.8943749999999999,
+    "exploitability_lower_bound": 0.4,
+    "matchup_gap": 0.29437499999999994,
+    "floor": 0.45,
+    "floor_gap": 0.14999999999999997,
+    "worst_clear_floor": true
+  },
+  "n_matches": 1600,
+  "engine_lock": {
+    "engine": {
+      "repo": "https://github.com/piovium/genius-invokation",
+      "commit": "6f01d5c1c1cee1791d6b9b3bfff5312208ce0a21",
+      "pybinding_version": "0.21.0"
+    },
+    "overlay": {
+      "source_tag": "v0.21.0",
+      "source_commit": "c94826b4611a19f0057d667f7db3b0f9aaf68c7e",
+      "overlay_tree_sha256": "3c0c18463a842650fe7b10accc3cc7dfb92cd92c7279ba351bb757fd1ffe8b44",
+      "libgitcg_sha256": "da8e20201e6d2b5ab42ec6497a7dacd86cdd059b94b8dc4ee49a1ef3f8c8616a",
+      "libgitcg_bytes": 36632368,
+      "stage_rules_patch": "engine-overlay/patches/stage-rules.patch",
+      "updated": "2026-11-17"
+    },
+    "cards": {
+      "data_version": "v4-latest-CHS@2026-10-07",
+      "pool_note": "跟随最新卡池；升级按大版本显式迁移，不追中间小版本"
+    },
+    "reference": {
+      "rebel_base_rl_commit": "b211b031cbfaa1117a60290b32c102fa166a9517"
+    },
+    "runtime": {
+      "python": "3.12",
+      "platform": "linux",
+      "shuffle": "python_seeded_no_shuffle"
+    }
+  },
+  "runtime": {
+    "python": "3.12.13",
+    "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+    "gitcg_version": "0.21.0",
+    "engine_ref_commit": "6f01d5c1c1cee1791d6b9b3bfff5312208ce0a21"
+  },
+  "paired_vs_baseline": {
+    "n_pairs": 1600,
+    "n_shared": 1600,
+    "n_pairs_dropped": 0,
+    "invalid_a": 0,
+    "invalid_b": 0,
+    "delta": 0.186875,
+    "se": 0.012583746586697617,
+    "ci_low": 0.16221085669007268,
+    "ci_high": 0.21153914330992735,
+    "rate_a": 0.894375,
+    "rate_b": 0.7075,
+    "opponent_cluster_ci_low": 0.13519164508383164,
+    "opponent_cluster_ci_high": 0.2385583549161684,
+    "cluster_boot_ci_low": 0.14125000000000001,
+    "cluster_boot_ci_high": 0.234375,
+    "per_opponent": {
+      "aywolfskirk": {
+        "n": 80,
+        "delta": 0.2125
+      },
+      "beidou_skirk_ayaka": {
+        "n": 80,
+        "delta": 0.05
+      },
+      "double_geo_navia": {
+        "n": 80,
+        "delta": 0.3375
+      },
+      "dual_mualani_stacks": {
+        "n": 80,
+        "delta": 0.2125
+      },
+      "dvalin_bonk": {
+        "n": 80,
+        "delta": 0.4125
+      },
+      "electro_manifestation_nuke": {
+        "n": 80,
+        "delta": 0.2625
+      },
+      "electrocharged_moon": {
+        "n": 80,
+        "delta": 0.275
+      },
+      "ice_water_battleship": {
+        "n": 80,
+        "delta": 0.05
+      },
+      "klee_mavuika_mualani": {
+        "n": 80,
+        "delta": 0.1
+      },
+      "mualani_double_pyro": {
+        "n": 80,
+        "delta": 0.225
+      },
+      "nahida_kokomi_raiden": {
+        "n": 80,
+        "delta": 0.2625
+      },
+      "natlan_battleship": {
+        "n": 80,
+        "delta": 0.0875
+      },
+      "shenhe_double_swirl": {
+        "n": 80,
+        "delta": 0.275
+      },
+      "skirk_ayaka_navia": {
+        "n": 80,
+        "delta": 0.025
+      },
+      "skirk_chasca_freeze": {
+        "n": 80,
+        "delta": 0.0375
+      },
+      "superconduct_aggro": {
+        "n": 80,
+        "delta": 0.125
+      },
+      "superconduct_mika_attack": {
+        "n": 80,
+        "delta": 0.275
+      },
+      "trial_skirk_ayaka_navia": {
+        "n": 80,
+        "delta": 0.125
+      },
+      "unyielding_geo": {
+        "n": 80,
+        "delta": 0.2625
+      },
+      "yelan_clorinde_ororon": {
+        "n": 80,
+        "delta": 0.125
+      }
+    },
+    "significant_positive": true
+  },
+  "expert_per_opponent": {
+    "aywolfskirk": {
+      "games": 80,
+      "rate": 0.725,
+      "ci_low": 0.618557347158301
+    },
+    "beidou_skirk_ayaka": {
+      "games": 80,
+      "rate": 0.925,
+      "ci_low": 0.8458779990261992
+    },
+    "double_geo_navia": {
+      "games": 80,
+      "rate": 0.5,
+      "ci_low": 0.392972274311075
+    },
+    "dual_mualani_stacks": {
+      "games": 80,
+      "rate": 0.7625,
+      "ci_low": 0.6585901502919855
+    },
+    "dvalin_bonk": {
+      "games": 80,
+      "rate": 0.375,
+      "ci_low": 0.2769401625800477
+    },
+    "electro_manifestation_nuke": {
+      "games": 80,
+      "rate": 0.5625,
+      "ci_low": 0.4534093786865696
+    },
+    "electrocharged_moon": {
+      "games": 80,
+      "rate": 0.45,
+      "ci_low": 0.3457751037437976
+    },
+    "ice_water_battleship": {
+      "games": 80,
+      "rate": 0.95,
+      "ci_low": 0.878375474489178
+    },
+    "klee_mavuika_mualani": {
+      "games": 80,
+      "rate": 0.8125,
+      "ci_low": 0.7134147429619243
+    },
+    "mualani_double_pyro": {
+      "games": 80,
+      "rate": 0.65,
+      "ci_low": 0.5407980232189245
+    },
+    "nahida_kokomi_raiden": {
+      "games": 80,
+      "rate": 0.525,
+      "ci_low": 0.41695451180328746
+    },
+    "natlan_battleship": {
+      "games": 80,
+      "rate": 0.9125,
+      "ci_low": 0.8302301722291654
+    },
+    "shenhe_double_swirl": {
+      "games": 80,
+      "rate": 0.5875,
+      "ci_low": 0.4780384112688303
+    },
+    "skirk_ayaka_navia": {
+      "games": 80,
+      "rate": 0.975,
+      "ci_low": 0.9133539994467789
+    },
+    "skirk_chasca_freeze": {
+      "games": 80,
+      "rate": 0.95,
+      "ci_low": 0.878375474489178
+    },
+    "superconduct_aggro": {
+      "games": 80,
+      "rate": 0.7625,
+      "ci_low": 0.6585901502919855
+    },
+    "superconduct_mika_attack": {
+      "games": 80,
+      "rate": 0.675,
+      "ci_low": 0.5664032172496735
+    },
+    "trial_skirk_ayaka_navia": {
+      "games": 80,
+      "rate": 0.875,
+      "ci_low": 0.7849700281693438
+    },
+    "unyielding_geo": {
+      "games": 80,
+      "rate": 0.3375,
+      "ci_low": 0.24345459812221978
+    },
+    "yelan_clorinde_ororon": {
+      "games": 80,
+      "rate": 0.8375,
+      "ci_low": 0.7415689513651669
+    }
+  },
+  "noninferiority": {
+    "tolerance": 0.02,
+    "ci_low": 0.16221085669007268,
+    "accept": true
+  },
+  "merge_gate": {
+    "available": true,
+    "tolerance": 0.02,
+    "noninferior": true,
+    "clean": true,
+    "accept": true
+  }
+}

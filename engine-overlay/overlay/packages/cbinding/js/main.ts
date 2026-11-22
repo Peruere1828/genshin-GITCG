@@ -593,6 +593,10 @@ export class Game {
   }
   setAttribute(attribute: number, value: number) {
     switch (attribute) {
+      case c.GITCG_ATTR_NOTIFY_MODE: {
+        this.#game.notifyCoalesce = !!value;
+        break;
+      }
       case c.GITCG_ATTR_PLAYER_ALLOW_TUNING_ANY_DICE_0: {
         this.#game.players[0].config.allowTuningAnyDice = !!value;
         break;

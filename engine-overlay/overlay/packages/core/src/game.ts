@@ -285,6 +285,19 @@ export class Game {
 
   public onPause: PauseHandler | null = null;
   public onIoError: IoErrorHandler | null = null;
+  /**
+   * Overlay (notify-coalesce): drop per-mutation notifications and export the
+   * state once, immediately before each RPC.
+   *
+   * The upstream contract exports the *whole* state (for both seats) on every
+   * mutation — ~3,900 exports per game, ~47 per decision — while our policies
+   * only read `notification.state` at decision time. Measured share of a game's
+   * wall clock spent in that export pipeline: 95.8% (see
+   * reports/explore/engine_profile_20261122.md). Off by default because the
+   * mutation stream is what PvE event recording and the step probe consume.
+   */
+  public notifyCoalesce = false;
+  private pendingNotify: [boolean, boolean] = [false, false];
 
   constructor(initialState: GameState, option: Partial<GameOption> = {}) {
     this.logger = new DetailLogger();
@@ -390,6 +403,15 @@ export class Game {
 
   // private lastNotifiedState: [string, string] = ["", ""];
   private notifyOneImpl(who: 0 | 1, opt: InternalNotifyOption) {
+    if (this.notifyCoalesce) {
+      // Defer: the state will be exported once, right before the next RPC.
+      this.pendingNotify[who] = true;
+      return;
+    }
+    this.notifyOneNow(who, opt);
+  }
+  /** Export `opt.state` to `who` immediately, bypassing coalescing. */
+  private notifyOneNow(who: 0 | 1, opt: InternalNotifyOption) {
     const playerIo = this.players[who].io;
     const stateMutations = opt.stateMutations
       .map((m) => exposeMutation(who, m))
@@ -415,6 +437,25 @@ export class Game {
       canResume: false,
       stateMutations: [],
       exposedMutations: mutation ? [mutation] : [],
+    });
+  }
+
+  /**
+   * Coalescing flush: hand `who` the current state before it is asked to decide.
+   *
+   * This is what makes coalescing safe — the player's view at a decision point is
+   * exactly the state the per-mutation contract would have left it with.
+   */
+  private flushPendingNotify(who: 0 | 1) {
+    if (!this.notifyCoalesce || !this.pendingNotify[who]) {
+      return;
+    }
+    this.pendingNotify[who] = false;
+    this.notifyOneNow(who, {
+      state: this.state,
+      canResume: false,
+      stateMutations: [],
+      exposedMutations: [],
     });
   }
 
@@ -657,6 +698,7 @@ export class Game {
     }
     try {
       this.setPlayerStatus(who, method);
+      this.flushPendingNotify(who);
       const resp = await this.players[who].io.rpc(
         createRpcRequest(method, request as any),
       );

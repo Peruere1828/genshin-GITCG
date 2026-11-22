@@ -8,6 +8,7 @@ arena and report layers.
 
 from __future__ import annotations
 
+import os
 import random
 import time
 from dataclasses import dataclass, field
@@ -45,6 +46,19 @@ from .policy import Policy
 ATTR_CREATEPARAM_STAGE_RULES = int(
     getattr(low_level, "ATTR_CREATEPARAM_STAGE_RULES", 2002)
 )
+
+# Overlay game attribute that coalesces per-mutation notifications (0 = off).
+# Same defensive lookup: a stock wheel has no such key and ``set_attr`` would
+# raise, so ``run_match`` only sends it when requested.
+ATTR_NOTIFY_MODE = int(getattr(low_level, "ATTR_NOTIFY_MODE", 2100))
+
+# Default for `run_match(notify_mode=...)`. "full" reproduces upstream behaviour
+# exactly; "coalesce" exports the state once per decision instead of once per
+# mutation (measured 1.7x fewer CPU-seconds per game, decision streams identical
+# — see reports/explore/notify_coalesce_20261122.md). Env-driven so a run's mode
+# can be switched without touching every caller, and the mode lands in run
+# metadata (common.lock.runtime_metadata) so a report can state its 口径.
+DEFAULT_NOTIFY_MODE = os.environ.get("GITCG_NOTIFY_MODE", "full")
 
 # Engine CreateParam attribute that pins the first player (the seat whose turn starts
 # the game). Only builds carrying the overlay's first-player change export it; a
@@ -629,6 +643,7 @@ def run_match(
     full_state_for_agents: bool = False,
     stage_rules: str | None = None,
     history: MatchHistory | None = None,
+    notify_mode: str | None = None,
 ) -> MatchRecord:
     """Play one full game synchronously in the current thread.
 
@@ -668,7 +683,16 @@ def run_match(
         stage_rules=stage_rules,
         first_player=first_player,
     )
+    notify_mode = notify_mode or DEFAULT_NOTIFY_MODE
     game = Game(create_param=create_param)
+    if notify_mode != "full":
+        if notify_mode != "coalesce":
+            raise ValueError(f"unknown notify_mode: {notify_mode!r}")
+        if record_events:
+            raise ValueError("notify_mode='coalesce' drops the mutation stream that record_events needs")
+        # Overlay game attribute (0 = full, 1 = coalesce). ~47x fewer full-state
+        # exports per game; see reports/explore/engine_profile_20261122.md.
+        game.set_attr(ATTR_NOTIFY_MODE, 1)
     decisions: list[DecisionRecord] = [] if record_decisions else []
     events: list[MatchEvent] = [] if record_events else []
     error: str | None = None

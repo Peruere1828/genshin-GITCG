@@ -14,6 +14,7 @@
 | [`explore/value_truth_20261121.md`](./explore/value_truth_20261121.md) | 价值头真值测试（0 采集）：BC 臂 skill +29%/ECE 2.4%，PG 后变乐观（ECE 6.0%） | valid |
 | [`explore/value_gate_20261121.md`](./explore/value_gate_20261121.md) | W1-B 门禁（分组 CV）：BC 臂 PASS（band 3.3pp / AUC 0.714），PG 后 FAIL（5.2pp）；Platt 只对 PG 有用 | valid |
 | [`explore/engine_profile_20261122.md`](./explore/engine_profile_20261122.md) | 引擎吞吐剖面：95.8% 时间在引擎/绑定，47 个 notification/决策（全量状态导出 47× 于需求）→ 先合并 notify，别重写 | valid |
+| [`explore/notify_coalesce_20261122.md`](./explore/notify_coalesce_20261122.md) | notify 合并（overlay 属性 2100）：同引擎 CPU 1.73×、10 worker 1.61×；1600 局生产路径逐行一致、胜场 830 vs 830 | valid |
 | [`SPECIALISTS.md`](./SPECIALISTS.md) | 19 个 deck 的认证最优臂（自动生成） | generated |
 | [`explore/p0_parity_20261027.md`](./explore/p0_parity_20261027.md) | P0 parity / exact id / 干净语料 / A2 复核 | valid |
 | [`explore/literature_review.md`](./explore/literature_review.md) | 7 条文献线 + D25/D26 提案 | valid |

@@ -26,6 +26,16 @@ export const GITCG_ATTR_STATE_CONFIG_MAX_DICE_COUNT = 109;
 export const GITCG_ATTR_CREATEPARAM_NO_SHUFFLE_0 = 2000;
 export const GITCG_ATTR_CREATEPARAM_NO_SHUFFLE_1 = 2001;
 export const GITCG_ATTR_CREATEPARAM_STAGE_RULES = 2002;
+/**
+ * Overlay: coalesce per-mutation notifications (0 = off, 1 = on).
+ *
+ * Off by default. When on, `notifyOneImpl` drops per-mutation state exports and
+ * the current state is exported once, right before each RPC. Our players only
+ * read `notification.state` at decision time, so a game sends ~1 notification
+ * per decision instead of ~47 (see reports/explore/engine_profile_20261122.md).
+ * Not usable for PvE/step-probe paths, which consume the mutation stream.
+ */
+export const GITCG_ATTR_NOTIFY_MODE = 2100;
 
 export const GITCG_ATTR_PLAYER_ALWAYS_OMNI_0 = 3010;
 export const GITCG_ATTR_PLAYER_ALWAYS_OMNI_1 = 3011;
