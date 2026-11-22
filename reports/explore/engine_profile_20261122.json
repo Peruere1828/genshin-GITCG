@@ -1,0 +1,27 @@
+{
+  "kind": "decision_path_profile",
+  "games": 8,
+  "decisions": 963,
+  "wall_seconds": 80.496,
+  "games_per_hour": 357.8,
+  "decisions_per_second": 11.96,
+  "buckets": {
+    "engine_and_notify": {
+      "seconds": 77.04,
+      "share": 0.9571,
+      "ms_per_decision": 80.0
+    },
+    "build_context": {
+      "seconds": 2.221,
+      "share": 0.0276,
+      "ms_per_decision": 2.306
+    },
+    "policy": {
+      "seconds": 1.235,
+      "share": 0.0153,
+      "ms_per_decision": 1.282
+    }
+  },
+  "median_wall_per_game": 9.818,
+  "policy_spec": "expert:superconduct_aggro"
+}
