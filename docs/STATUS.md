@@ -15,8 +15,17 @@
 | `electro_manifestation_nuke` | `rl_electro1_...` | 0.6850 | 0.6550 | +0.0300 [−0.025,+0.085] | 400 | 2 | fail |
 
 - 19 个 deck 有认证臂；**4 个完整门禁 PASS**（dgeo / ungeo / dvalin / **shenhe**）；6 个达到专家 parity 或更好。
-- **D32 状态**：`dvalin`(+0.031) 与 `shenhe`(+0.099) 目前各只跑了**一套** 1600 局 → 记 **provisional**；
-  两者都需在第二套不相交种子上复现才转 stable。`ungeo` 仍是 800 局，需补到 1600×2。
+- **D32 账本（2026-11-22，两套不相交 1600 配对局）**：
+
+| deck | 套 1 | 套 2 | 判定 |
+|---|---|---|---|
+| `shenhe_double_swirl` | 0.757 / Δ +0.099 [+0.074,+0.124] | 0.768 / Δ +0.097 [+0.073,+0.121] | **STABLE PASS** |
+| `unyielding_geo` | 0.911 / Δ +0.078 [+0.057,+0.098] | 0.888 / Δ +0.046 [+0.025,+0.066] | **STABLE PASS** |
+| `dvalin_bonk` | 0.765 / Δ +0.031 [+0.008,+0.053] | **0.745 / Δ +0.014 [−0.010,+0.038]** | **provisional（降级）** |
+| `double_geo_navia` | 0.880 / Δ +0.168（800 局，旧口径） | 补跑中（11200 / 11300） | 待定 |
+
+- **dvalin 的第二套没有复现**（pooled 0.745 <0.75，且 Δ CI 含 0）→ 按 D32 判 **provisional**；
+  其阶梯按 kill rule **冻结**：下次必须换机制（E4 的 GAE critic），不得再靠加种子。
 - dvalin 的 PASS 是 2026-11-21 的**第五轮**：game-level batch（≥50 局/步）+ KL 锚 0.2 + lr 2e-5，
   40 seeds / 1600 配对局，pooled 0.765、D25 floor 干净、Δ +0.0306 CI 不含 0。见 §6.8。
 - 生成源：`python -m scripts.specialist_table` → `reports/SPECIALISTS.md`；方法见 `docs/PLAYBOOK.md`。
