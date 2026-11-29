@@ -8,7 +8,7 @@
 > 日期：2026-10-12｜作者：A4 子代理｜口径：**纯策略**（不接 LLM，PLAN §6.3）
 > 问题（PLAN D22 / §4.3 下一步）：**「MCCFR 搜索本身能否显著强于 expert/BC？」**——决定"继续搜索蒸馏"还是"改排产（先补 BC/自博弈数据）"。
 > 判定口径：`run_cfr_search_agent` 式**配对同种子**评测（cfr 组 = 同 deck expert 基座 + 搜索；专家组 = 同一 expert、搜索关闭），看 **配对 Δ 的 95% CI 下界是否 > 0**。
-> 机器：本机 12 核 CPU、无 GPU；`--workers 6` 并发 6 局（每局 1 个 fork 子进程，CPU 绑定）。
+> 机器：r55600（6C/12T） CPU、无 GPU；`--workers 6` 并发 6 局（每局 1 个 fork 子进程，CPU 绑定）。
 > 原始逐局 JSONL 在 `data/search/`（gitignore）；聚合 JSON 在 `reports/search/`；本报告为唯一入库摘要。
 
 ---
@@ -158,7 +158,7 @@ $PY -m scripts.run_cfr_ladder --opponents $SUB --seeds 6 --iterations 8 --depth 
 
 ---
 
-## 5. 成本表（供 A800/本机排产）
+## 5. 成本表（供 A800/r55600排产）
 
 | 档 | s/搜索（均值） | s/局(cfr) | s/局(expert) | 12 核吞吐（含两组） | 400 配对串行核时 | 备注 |
 |---|---:|---:|---:|---:|---:|---|

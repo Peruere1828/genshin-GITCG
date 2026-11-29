@@ -183,12 +183,12 @@ actor-critic 失败（`arXiv:2106.06135` §5.5）。DanZero 在 4 人 GuanDan �
 |---|---|---|---|---|
 | C1 | off-support argmax | Q 的 val MSE 最好（150ep 0.0609）但策略最差（15ep pooled 0.068；150ep 0.275）；DouZero 靠 ε 在线覆盖 | 推理时把 argmax 限制在专家 prior top-3 / 或在被走动作集合内 | 不是"Q 不行"，是"离线 Q 的 argmax 不行"；需 on-policy 覆盖 |
 | C2 | γ^k 缩放 terminal-only ±1 | 所有 Q 臂都是 `discount`；同一状态内所有动作共享同一个 γ^k（argmax 不变），但**不同深度**的样本被缩放到不同尺度，一个跨状态共享的 Q 头必须把"深度"和"价值"混在一个标量里；DouZero γ=1 | 同数据同种子，γ=1 vs 0.97 两臂（1 次训练，~0.3 GPU·h） | 目标尺度被深度污染，Q 不可跨状态比较；早期决策的信噪比被压低 |
-| C3 | 规模差 3–4 个数量级 | DouZero 30 天×4 GPU；DanZero 30 天×160 CPU；我们 1–2 GPU·h | 单 deck、20k 局 on-policy self-play（~5 h 采集）再训 Q | 数据量是硬门槛；DMC 不在本机预算内 |
+| C3 | 规模差 3–4 个数量级 | DouZero 30 天×4 GPU；DanZero 30 天×160 CPU；我们 1–2 GPU·h | 单 deck、20k 局 on-policy self-play（~5 h 采集）再训 Q | 数据量是硬门槛；DMC 不在 r55600预算内 |
 | C4 | 表示/历史不足 | DouZero 4×15 动作矩阵 + 5 帧 LSTM；我们单帧 pooled state | 同数据加 history（`reps` 已支持 `history=`）训一版 | 需要序列表示，不是换损失 |
 | C5 | matchup 方差主导 | 固定 deck 下胜负主要由对位决定；value AUC 高但可能是 matchup prior | **分层 AUC**：按 (deck,opponent) 分组算 within-group AUC（30 分钟，只读 store+ckpt） | 若 within AUC≈0.5，价值头只学到对位先验；需要 counterfactual target |
 | C6 | 目标语义错 | 单一 value 头既当 baseline 又当 frontier 又当 Q | 见 §3 R1/R3 | 拆头即可，不必重跑 DMC |
 
-**结论**：C1 最可能、C2 次之；C3 决定"即使修好也不该在本机重开 DMC"。
+**结论**：C1 最可能、C2 次之；C3 决定"即使修好也不该在 r55600重开 DMC"。
 所以本报告**不建议**把 DMC 作为主线重跑；只建议把 C1/C2/C5 当作诊断（每个 <1 GPU·h），
 用来解释历史负结果、并决定 search 头的 target 怎么造。
 

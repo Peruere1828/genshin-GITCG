@@ -12,12 +12,12 @@
 | D5 | LLM 使用 | **superseded by D33** | LLM 代码已移除 |
 | D6 | LLM 资源 | **superseded by D33** | 同上 |
 | D8 | 时间粒度 | active | 按里程碑，不排日期 |
-| D9 | 工程目录 | active | 本机仓库路径 |
+| D9 | 工程目录 | active | r55600 仓库路径 |
 | D10 | 本地先行 | active | L0–L4；大规模训练留机会算力 |
 | D11 | 验收对手口径 | active | 当前 20 套脚本池，池版本化 |
 | D12 | 搜索分叉路线 | **superseded by D30/D33** | fork 栈已移除 |
 | D13 | 搜索分叉契约 | **superseded by D30/D33** | 同上 |
-| D14 | 算力口径 | active | 本机/WSL 默认；A800 机会资源 |
+| D14 | 算力口径 | active | r55600/WSL 默认；A800 机会资源 |
 | D15 | 无 GPU 期间主线 | **superseded by D31** | 搜索/SoG 内核不再作为主线 |
 | D16 | 三方向并行立项 | **limited** | 仅模型主线；NPC/Web 为调试辅助 |
 | D17 | NPC PvE 调试系统 | **auxiliary** | 保留，不进口径（D33） |

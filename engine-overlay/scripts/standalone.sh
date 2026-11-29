@@ -4,7 +4,7 @@
 # WS8/D18：构建/运行升级版 standalone 前端（浏览器跑 TS 引擎）。
 #
 # 前置：build/engine 已 materialize（materialize.sh）；assets-manager 的静态数据
-# 走本机可达的 v5 镜像（默认 https://gi-tcg-assets-api-hf.guyutongxue.site/），
+# 走本地可达的 v5 镜像（默认 https://gi-tcg-assets-api-hf.guyutongxue.site/），
 # 可用 GI_TCG_ASSETS_BASE_URL 覆盖。
 #
 # 用法：

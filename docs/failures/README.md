@@ -6,7 +6,7 @@
 | # | 主题 | 结论 | 状态 | 重开条件 |
 |---|---|---|---|---|
 | 001 | search-as-teacher / MCCFR 蒸馏 | 当前测量/预算下无增益，且全池配对显著负 | **limited**（D23/D26） | 修价值语义 + parity PASS + 校准价值头 + 非任意候选裁剪 + 门控覆盖 |
-| 002 | AWR / Q-DMC / 离线 RL | AWR 权重与动作无关；Q 无支撑约束；DMC 规模差 3–4 个数量级 | **invalid / negative** | AWR 归档；Q 只试 TD3+BC 式 BC 锚；DMC 不在本机预算内 |
+| 002 | AWR / Q-DMC / 离线 RL | AWR 权重与动作无关；Q 无支撑约束；DMC 规模差 3–4 个数量级 | **invalid / negative** | AWR 归档；Q 只试 TD3+BC 式 BC 锚；DMC 不在 r55600 预算内 |
 | 003 | matchup 重加权 / 胜局筛选 | 用 teacher 胜负定权，抬高“老师也输”的组；胜局筛选 −0.14 | **negative** | 只在采集层用 student-vs-expert 可修 gap，且与 uniform 混合 |
 | 004 | 20-deck 单模型 generalist | 8 个 deck 里 7 个显著变差；密度是主因 | **negative** | 不再做共享 generalist；per-deck specialist + router |
 | 005 | 稠密 BC 超专家 | BC 从未显著超过同 deck 专家；数据量不是主杠杆 | **limited** | 先做 parity；用 PG/自博弈超专家；BC 只做底座 |

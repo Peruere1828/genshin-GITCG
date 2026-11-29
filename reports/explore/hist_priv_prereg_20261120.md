@@ -46,7 +46,7 @@ A1 与 A2 共享同一份数据（特权在采集时已落盘），只有训练�
 | teacher | 现有最认证臂：`rl_dvalin1_dvalin_bonk.pt` / `rl_shenhe1_shenhe_double_swirl.pt`，`#t=1.0` |
 | store | `--val-every 10`，compact |
 | 训练 | `datafirst_bc_train --init-from <teacher> --loss pg --pg-entropy 0.01 --grad-clip 1.0 --lr 3e-5 --batch-size 256 --epochs 1 --d-model 256 --seed 0`（现行 recipe，不改超参） |
-| 硬件 | Kaggle T4×2（`kaggle/train_arm.py`，每卡一 run）；训练失败则本机 CPU 同参数重跑 |
+| 硬件 | Kaggle T4×2（`kaggle/train_arm.py`，每卡一 run）；训练失败则r55600 CPU 同参数重跑 |
 | 评测 | `eval_protocol --contestant neural:<ckpt> --contestant-deck <deck> --seeds 10 --seed-start 9200 --strict-ci --baseline expert:<deck>`（= 400 配对局，种子未用过） |
 
 ### 3.1 采集口配对性（已实测，2026-11-20）

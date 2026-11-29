@@ -7,10 +7,10 @@
 
 | 机器 | 硬件 | 定位 | Python | 入口 |
 |---|---|---|---|---|
-| 本机 `local-12c` | 6C/12T，~30–32 GiB，无 GPU | 采集/评测/CPU 训练主力 | conda `gitcg` (3.12) | [local-12c.md](./local-12c.md) |
+| `r55600` | Ryzen 5 5600（6C/12T），~30–32 GiB，无 GPU | 采集/评测/CPU 训练主力 | conda `gitcg` (3.12) | [r55600.md](./r55600.md) |
 | WSL `wsl-mx550` | 4C/8G，MX550 2G | 并行采集/评测 + 小网络试验 | conda `gitcg` | [wsl-mx550.md](./wsl-mx550.md) |
 | A800 `a800` | A800 80G；宿主 128 核，cgroup ~10 核；~37G 存储 | **只做 GPU 训练/推理** | `/root/blockdata/conda/gitcg/bin/python` | [a800.md](./a800.md) |
-| 南大集群 `nju-cluster` | LSF；CentOS7/glibc 2.17；CPU/GPU 队列 | 暂缓；离线依赖 | `fa_env` (3.10) | [nju-cluster.md](./nju-cluster.md) |
+| 南大集群 `nju-cluster` | LSF；CentOS7/glibc 2.17；CPU/GPU 队列 | 按需使用；离线依赖 | `fa_env` (3.10) | [nju-cluster.md](./nju-cluster.md) |
 | Kaggle `kaggle-t4` | T4×2 16G；4 vCPU/29G；12h | **只训练** | kernel 内 | [kaggle-t4.md](./kaggle-t4.md) |
 
 ## 通用变量
@@ -18,7 +18,7 @@
 | 变量 | 用途 | 备注 |
 |---|---|---|
 | `$REPO` | 仓库根 | 不写死路径 |
-| `$PY` | 该机 conda env 的 python | 本机/A800 `gitcg`；NJU `fa_env` |
+| `$PY` | 该机 conda env 的 python | r55600/A800 `gitcg`；NJU `fa_env` |
 | `$DATA` | 数据根 | `GITCG_DATA_DIR` 可覆盖 |
 | `GITCG_REPORTS_DIR` | 报告根 | Kaggle/只读输入用 |
 | `GITCG_ASSETS_CACHE` | 资产缓存 | 离线必须设 |

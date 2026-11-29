@@ -91,7 +91,7 @@ if _REPO_ROOT not in sys.path:
 # 引擎枚举：ActionValidity.VALID === 0（见 packages/typings/src/gen/rpc.ts）
 VALID = 0
 
-# 默认只允许来自本机的网页驱动本桥（见 Handler._cors）。
+# 默认只允许来自本地的网页驱动本桥（见 Handler._cors）。
 # 这是**有意识**的收敛：桥能替 AI 座位做决策，若允许任意 Origin，
 # 用户浏览器里任意一个网页都能 POST /rpc 驱动本地桥。
 _LOCAL_ORIGIN_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
@@ -132,7 +132,7 @@ _END_PHASES = {"PHASE_TYPE_GAME_END", "GAME_END", "gameEnd", 5}
 
 
 def _is_local_origin(origin: str) -> bool:
-    """Origin 形如 scheme://host[:port]，判断其 host 是否为本机。"""
+    """Origin 形如 scheme://host[:port]，判断其 host 是否为本地。"""
     try:
         host = urlparse(origin).hostname
     except ValueError:
@@ -862,7 +862,7 @@ def make_handler(state: State, quiet: bool, cors_origin: str | None = None):
             return parse_qs(urlparse(self.path).query)
 
         def _cors(self) -> None:
-            # 默认仅回显本机 Origin（localhost/127.0.0.1/::1）；--cors-origin 可显式覆盖。
+            # 默认仅回显本地 Origin（localhost/127.0.0.1/::1）；--cors-origin 可显式覆盖。
             origin = self.headers.get("Origin")
             if cors_origin is not None:
                 self.send_header("Access-Control-Allow-Origin", cors_origin)
@@ -1366,7 +1366,7 @@ def main() -> None:
     ap.add_argument(
         "--cors-origin",
         default=None,
-        help="显式设置 Access-Control-Allow-Origin（如 '*'）；默认仅放行本机 Origin",
+        help="显式设置 Access-Control-Allow-Origin（如 '*'）；默认仅放行本地 Origin",
     )
     args = ap.parse_args()
 

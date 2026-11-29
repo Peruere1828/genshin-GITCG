@@ -18,7 +18,7 @@
 
 另有一处 **assets-manager** 的 overlay：
 `../assets-manager/src/constants.ts` 把 `DEFAULT_STATIC_DATA_API_BASE_URL` 的兜底默认值
-从不可达的 `https://static-data.piovium.org/` 改成本机可达的 v5 镜像
+从不可达的 `https://static-data.piovium.org/` 改成本地可达的 v5 镜像
 `https://gi-tcg-assets-api-hf.guyutongxue.site/`（仍保留 `import.meta.env` /
 `process.env` / `GI_TCG_ASSETS_BASE_URL` 三级覆盖）。
 
@@ -122,7 +122,7 @@ package.json 只导出 `dist/`，Vite dev 无法直接解析其源码，因此�
 
 ## 已知坑
 
-- **`static-data.piovium.org` 不可达**（本机 connect timeout）：所以必须用镜像 +
+- **`static-data.piovium.org` 不可达**（本地 connect timeout）：所以必须用镜像 +
   上面的 `constants.ts` 兜底；否则卡牌图/`build:data` 全挂。
 - **必须先 build 依赖**（见上），否则 dev 起不来。
 - **上游第三方 async-context**：游戏结束时会抛一次非致命

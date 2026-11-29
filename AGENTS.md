@@ -67,12 +67,12 @@ cd "$REPO"
 - 重大决策在 `PLAN.md §0` 追加 D 编号，不改写历史；索引见 `docs/decisions/README.md`。
 - 仓库只留最新有效内容；一次性变更概述写 commit message，不写成文档里的"变更日志"。
 - 未被引用且过期的报告可清理；被引用/当月/索引保留。
-- 机器特化只写 `docs/environments/*`，不要在通用文档写“本机 N 核/某路径”。
+- 机器特化只写 `docs/environments/*`；通用文档用角色描述（如“开发机”“GPU 训练节点”），不写具体机型/核数/路径。
 
 ## 5. 环境入口
 
 - 机器矩阵与通用变量：[`docs/environments/README.md`](./docs/environments/README.md)
-- 各机文档：`local-12c.md`、`wsl-mx550.md`、`a800.md`、`nju-cluster.md`、`kaggle-t4.md`
+- 各机文档：`r55600.md`、`wsl-mx550.md`、`a800.md`、`nju-cluster.md`、`kaggle-t4.md`
   （文件在 `docs/environments/` 下，按当前实际机器选择）
 
 ## 6. 索引

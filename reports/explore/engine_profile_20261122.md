@@ -23,7 +23,7 @@ python -m scripts.profile_decision_path --games 8 \
   --out reports/explore/engine_profile_20261122.json
 ```
 
-## 结果（8 局 scripted×scripted，本机 1 核，机器当时 load 14/12 → 绝对时间约慢 2×，比例不受影响）
+## 结果（8 局 scripted×scripted，r55600 1 核，机器当时 load 14/12 → 绝对时间约慢 2×，比例不受影响）
 
 | 段 | 秒 | 占比 | 每决策 |
 |---|---:|---:|---:|

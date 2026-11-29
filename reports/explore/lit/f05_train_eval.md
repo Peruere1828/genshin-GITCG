@@ -636,7 +636,7 @@ search 重开、belief head 扩维）；不把 compact fp16 用于任何带 id/�
 ## 7. 参考（链接、版本/日期、可信度）
 
 **我们的一手材料**
-- `reports/explore/a2_id_screening.md`（2026-10-27，本项目，高可信——原始数据在本机）
+- `reports/explore/a2_id_screening.md`（2026-10-27，本项目，高可信——原始数据在 r55600）
 - `data/replays/dfbc_double_geo_navia_c80/samples.jsonl`（compact fp16，实测）
 - `data/store/double_geo_navia.pt`（42,856 train / 2,801 val，实测统计）
 - 代码：`reps/observation_encoder.py:54,57-76`；`reps/action_hierarchy.py:140-184,482-497`；`train/data.py:350,474-475`；

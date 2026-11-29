@@ -9,7 +9,7 @@
 
 ## 0. 已确认的需求决策
 
-> 注：本节是**追加式历史决策**，不改写。其中出现的“本机 / WSL / A800 / 12 核”等是当时的机器口径，
+> 注：本节是**追加式历史决策**，不改写。其中出现的“r55600 / WSL / A800 / 12 线程”等是当时的机器口径，
 > 其中的模块名也可能已被后续决策删除（以 D33 与 git 历史为准）。现行机器、路径与命令以 `docs/environments/`
 > 和 `docs/PLAYBOOK.md` 为准。
 
@@ -23,19 +23,19 @@
 | D5 | LLM 使用 | **局内局外都用**。局内做局面解读/候选生成/校验（评测需区分"纯策略"与"LLM 辅助"两种模式）；局外做复盘、调度、卡组思考、代码改进 |
 | D6 | LLM 资源 | **商业 API**：局内辅助与深度复盘统一走商业 API；客户端带降级链（见 §0.1 C7） |
 | D8 | 时间粒度 | 按里程碑（M0–M6），不排日期 |
-| D9 | 工程目录 | `~/projects/genshin-GITCG`（本机），代码 git 同步；数据/作业落本地盘或机会算力存储（D14） |
+| D9 | 工程目录 | `~/projects/genshin-GITCG`（r55600），代码 git 同步；数据/作业落本地盘或机会算力存储（D14） |
 | D10 | 本地先行 | 在批量算力（D14 机会资源）到位前，先在**本地 12 核 CPU + LLM API**上推进"本地先行轨道"（§4.1 L0–L4）：环境/评测/表示层 + LLM Agent 层 + SoG 管线玩具验证；大规模训练留给机会算力 |
 | D11 | 验收对手口径 | 验收口径＝"**评测池全部已注册脚本对手**"（池版本化，当前 20 套，见 §0.1 C2）；M0/M2/M4 数值门槛（≥50%/≥70%/无单套 <45%）；新增卡组属**评测池扩容**，不阻塞验收；补齐至 22 套为可选工作项（缺 deck share code） |
 | D12 | 搜索分叉路线 | **薄 fork 桥**：引擎 `canResume:true` 边界暂停点的快照即精确分叉，经子进程 fork 桥（JSON-lines、无常驻服务，D14）暴露给搜索（契约见 D13）；验收含"**分支续跑确定性**"测试（同种子分叉续跑 vs 不中断跑终局一致）。批量离线标注用 replay-branch MC（同种子重放+注入动作）当 teacher，**主线不因此切 DMC** |
 | D13 | 搜索分叉契约 | 三条纪律：① 只在 `Game.is_resumable()` 边界点取快照（可精确复现活体终局）；② fork 补齐游戏级 attrs（`envs/snapshot.fork_game`）；③ fork 一律在子进程（`envs/fork_bridge.py`，拒 `workers==0`）。搜索直接用 pybinding 分叉，无需引擎改造；批量离线 teacher 用 `train/replay_branch.py`。已知边界：`canResume:false` 的 phase 内部暂停点不分叉 |
-| D14 | 算力口径 | **默认算力 = 本机 12 核 + WSL（4 核 / 8G / MX550 2G）**：本机跑 rollout/采集/评测/CPU 档训练；WSL 当并行采集/评测节点，顺带做小网络训练试验。**A800 80G 为申请制机会资源**（时间受限、需申请；**可用 CPU 实测仅 ~10 核**，见 D21）：任何里程碑不依赖它，机会窗口一键零看管跑完（优先级见 D21/§5.1）。`scripts/cluster/` 留作将来集群适配起点。工程形态：无常驻服务、一切长任务断点续跑、CPU 采集与 GPU 训练解耦（§5） |
+| D14 | 算力口径 | **默认算力 = r55600（6C/12T） + WSL（4 核 / 8G / MX550 2G）**：r55600 跑 rollout/采集/评测/CPU 档训练；WSL 当并行采集/评测节点，顺带做小网络训练试验。**A800 80G 为申请制机会资源**（时间受限、需申请；**可用 CPU 实测仅 ~10 核**，见 D21）：任何里程碑不依赖它，机会窗口一键零看管跑完（优先级见 D21/§5.1）。`scripts/cluster/` 留作将来集群适配起点。工程形态：无常驻服务、一切长任务断点续跑、CPU 采集与 GPU 训练解耦（§5） |
 | D15 | 无 GPU 期间主线 | **严格按 `train/CONTINUAL_RESOLVING.md` 差距清单推进**：信念根化（G1+G3）→ 外采 MCCFR 脚手架（G2+G4）→ search-as-teacher + belief 头（G6+G7）→ query solver / 批推理 / BR 探针（G8–G10）；先在 CPU 档（d_model 64–128、1e3–1e4 样本）跑通语义，规模随算力放大。M3/M4 数值门槛不变，新增 CPU 中间验收 **M3-CPU**（§4.3）作为 GPU 放大前的 go/no-go |
 | D16 | 三方向并行立项（2026-10-12） | 在模型主线外新增两条并行线：**NPC PvE 调试系统**（D17）与 **Web 人机调试接口**（D18）；三线并行推进（模型先出）、模块解耦、各自独立验收。模型主线维持 D15、算力维持 D14 不变；两条新线复用 WS0 引擎与 WS2 评测，不改变 WS1/WS3/WS4 主线 |
 | D17 | NPC PvE 调试系统 | 定位＝**调试/训练辅助**（确定性假想敌池、课程加权、回归基线），不追求复刻游戏内体验；实现＝**引擎 overlay 移植**（敌人 `.gts` + 重建 `libgitcg.so`，refs 只读）；范围＝**蒙德/璃月全量**（约 13 类敌人 + 16 关规格）；验收＝**独立 PvE 门禁点**（§4.4）：decklab 自动组牌 × 16 关 × 多种子，**三星达成率 ≥ 60%**（挑战目标 3 条全达成计三星）；报表拆分组牌质量 vs 打牌质量 |
 | D18 | Web 人机调试接口 | 搭建较完整调试 Web 界面；流程＝人选牌 → **AI 看对手牌后反选** → 随机先手；人可持 NPC 敌人卡组；定位＝**对 AI 的调试接口**；模型端复用 `envs.policy.build_policy`，观测走 `notification.state`；素材运行时按 id 拉取、不入库、不随发布物分发 |
 | D19 | 卡组口径 | NPC 评测用 **decklab 自动组牌**（池 C 内，闭环含组牌 Agent）；Web 对局＝人自选 + AI 反选（v1 用对位矩阵 + decklab 固定规则起步） |
-| D20 | 引擎构建策略 | **Docker 内构建**：基线 `ubuntu:22.04`，引擎 pin `v0.21.0`；V8 **一次性首建**、改敌人数据只做**增量重链**（分钟级）；产物 linux x64 `.so` 本机/WSL 通用；开发期 `custom-data-loader` 免构建；失败 fallback＝Node 子进程 + TS core。细节（V8 构建方式、流程、provenance）见 `engine-overlay/README.md` |
-| D21 | 机会算力 CPU 配额（实测） | A800 窗口**只有 GPU 可用**、**CPU 配额仅 ~10 核**（与本机 12 核同级）：**CPU 密集的采集/评测不放窗口**，只在本机/WSL 分片累积；A800 专做 **GPU 训练/推理**（CVPN 放大、蒸馏、batched inference）。数据流：本地 `train.collect` → 传入 A800 → `train.pipeline --replays/--distill` GPU 训练 → checkpoint 回流本地 → `scripts/eval_protocol.py` 认证。§5.1 窗口优先级据此收敛为「训练 > LLM 分析」（采集/评测移出窗口）|
+| D20 | 引擎构建策略 | **Docker 内构建**：基线 `ubuntu:22.04`，引擎 pin `v0.21.0`；V8 **一次性首建**、改敌人数据只做**增量重链**（分钟级）；产物 linux x64 `.so` r55600/WSL 通用；开发期 `custom-data-loader` 免构建；失败 fallback＝Node 子进程 + TS core。细节（V8 构建方式、流程、provenance）见 `engine-overlay/README.md` |
+| D21 | 机会算力 CPU 配额（实测） | A800 窗口**只有 GPU 可用**、**CPU 配额仅 ~10 核**（与 r55600（6C/12T）同级）：**CPU 密集的采集/评测不放窗口**，只在 r55600/WSL 分片累积；A800 专做 **GPU 训练/推理**（CVPN 放大、蒸馏、batched inference）。数据流：本地 `train.collect` → 传入 A800 → `train.pipeline --replays/--distill` GPU 训练 → checkpoint 回流本地 → `scripts/eval_protocol.py` 认证。§5.1 窗口优先级据此收敛为「训练 > LLM 分析」（采集/评测移出窗口）|
 | D22 | M3-CPU 首次认证结果与下一步（2026-10-12，A3，`reports/train/a3_m3_cpu_screening.md`） | **M3-CPU 未通过认证**（pooled ~0.50 压线，但 strict-CI / Wilson 下界 / M4 floor 全 FAIL）；**关键负面发现：搜索蒸馏 ≈ 冷启动 BC，无可测正增益**（当前 teacher 预算太弱）。**结论：不满足"放大规模"前置**——单纯丢 A800 只放大算力、不改 ~0.50 的结构瓶颈。**下一步**：先做 teacher 预算阶梯 + 搜索智能体直接强度评测，判定"搜索能否显著强于 expert/BC"；认证级评测需 ≥50 seeds/对手（1000+ 局/组）+ `--strict-ci` |
 | D23 | 搜索路线判定与改排产（2026-10-12，A4，`reports/search/a4_search_budget_ladder.md`） | **搜索 teacher 无可测增益，且在可行预算下显著有害**（全池配对 Δ 显著为负；搜索覆盖 ~87–89% 专家动作但净负、根价值区分度 ≈0）。**基线校准**：池内最强脚本专家 ≫ 我们的 BC/蒸馏网 ~0.50（网络尚未追上专家）。**决策**：① **改排产＝数据先行**（先规模化 BC/自博弈数据 + 更大网络顶过专家基线）；② **不把搜索蒸馏放量到 A800**（软目标劣于硬标签，放量只放大有害信号）；③ 重开搜索的前置＝**校准的公共信念价值头 + 非任意候选裁剪 + 门控式覆盖**，三者达标后再跑阶梯 |
 | D24 | 数据先行结论与下一杠杆（2026-10-12，A5/A7，`reports/train/bc_scale_datafirst.md`、`reports/datafirst_bc.md`） | **BC 撞到 teacher 天花板**：规模化 BC **从未显著超过同 deck 专家**（最优仅统计打平）；**真正的杠杆是训练时长/优化，不是数据量**。**deck 混淆极大**：同一策略在强 deck 上 pooled ≥0.50 达 strict-CI PASS、弱 deck 显著拖累 → **验收门禁必须固定 deck 集、逐 deck 报**。**M4 floor 结构性 FAIL**（长尾岩/雷/草系）。**下一杠杆＝策略改进（自博弈/RL 或修好的搜索），不是更多 BC 数据**。工程：`train.collect` 内存 bug 已修（`reports/train/a8_collect_streaming_memory.md`）；compact 载荷体积见 `reports/datafirst_bc.md`。|
@@ -150,7 +150,7 @@ gitcg notification.state（已隐藏对手私有信息）
 
 | 资源 | 用途 | 约束 |
 |---|---|---|
-| 本机 CPU（12 线程） | 采集、评测、认证、CPU 训练 | 主力；评测 worker 设 `OMP_NUM_THREADS=1` |
+| r55600 CPU（12 线程） | 采集、评测、认证、CPU 训练 | 主力；评测 worker 设 `OMP_NUM_THREADS=1` |
 | WSL（4C/8G/MX550） | 分片采集/评测、小网试验 | 不承担认证口径 |
 | GPU 机会窗口（10 vCPU/128G/4090 或 A800） | 放大训练/大批量 probe | 只做 GPU 训练；采集/评测留本地（D21） |
 | 南大 LSF 集群 | 队列化训练/采集 | 模板 `scripts/cluster/`，按机器文档 |

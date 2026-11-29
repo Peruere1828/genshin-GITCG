@@ -1,4 +1,4 @@
-# 本地先行基线（L0/L1，本机 12 核 CPU）
+# 本地先行基线（L0/L1，r55600（6C/12T） CPU）
 
 > 2026-10-07，本地 12 核；`gitcg` 0.21.0，引擎 commit 见 `configs/engine.lock`。
 > 观测口径：脚本对手互打（纯 CPU，无 GPU / 无 LLM）。

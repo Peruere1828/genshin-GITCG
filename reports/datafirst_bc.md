@@ -1,6 +1,6 @@
 # 数据先行重采 + BC 认证（D23；2026-10-12，A7 子代理）
 
-> 口径：**纯策略**（不接 LLM，PLAN §6.3）。机器：本机 **6 物理核 / 12 逻辑、30 GB**，
+> 口径：**纯策略**（不接 LLM，PLAN §6.3）。机器：r55600 **6 物理核 / 12 逻辑、30 GB**，
 > 无 GPU（torch CPU）。**与另一会话并行**（其同等管线 `bc_learning_curve` 实测 177% CPU），
 > 墙钟被挤占 ~2–3×；峰值并发触发过 **OOM（worker rc=-9）**。本文所有吞吐/时间均为**受竞争下**的实测。
 > 原始逐局数据 / checkpoint / store 全在 `data/`（gitignore）；聚合在 `reports/`。
@@ -178,7 +178,7 @@ python -m train.collect --deck <deck> --all-opponents \
 
 ## 7. 瓶颈
 
-1. **算力共享（首要）**：本机 6 物理核被**另一个运行相同数据先行管线的会话**（`bc_learning_curve`，177% CPU）
+1. **算力共享（首要）**：r55600 6 物理核被**另一个运行相同数据先行管线的会话**（`bc_learning_curve`，177% CPU）
    与本会话的采集/训练/评测三线并占；峰值并发触发 **OOM（worker rc=-9，重链 resume 无数据损失）**。
    净效果：墙钟膨胀 ~2–3×，采集 1450–4250 局/h、训练 150–300 样本/s、评测 ~1500 局/h。
 2. **长尾 matchup（结构性）**：岩/雷/草系稳定压制所有 BC 与多数 deck；floor 是真正未过的门禁。
@@ -195,7 +195,7 @@ python -m train.collect --deck <deck> --all-opponents \
 - 已就绪：SA **8,061 局**（jsonl，`data/store/sa_all.pt` 6.4 GB）+ 新 **6,400 局**（compact，4.17 GB）。
 - 放量建议：**全部 meta deck（20 套）× 全 20 池 × 100–150 seeds**。粗算 20×20×120 ≈ **48,000 局**。
   - compact fp16 + no-priv ≈ **0.65 MB/局** → 48k 局 ≈ **31 GB**（37 GB 传输预算内；jsonl 需 ~58 GB，装不下）。
-  - 采集侧本机 8–12 worker，约 **4,000–4,900 局/h** → 48k 局 ≈ 10–12 h（可分片断点续跑，不占窗口 CPU）。
+  - 采集侧r55600 8–12 worker，约 **4,000–4,900 局/h** → 48k 局 ≈ 10–12 h（可分片断点续跑，不占窗口 CPU）。
 - 每条 run：复制 `configs/engine.lock.example` → `engine.lock` 填 commit/卡池版本，随 run 元数据保存（D4）。
 
 **训练（A800 GPU）**
@@ -213,7 +213,7 @@ python -m train.collect --deck <deck> --all-opponents \
 但 **6→15 epoch 已把 SA 的 gap 从 −0.104* 拉到 −0.029/20-seed −0.061** → 优先在 A800 上把 **epoch/样本预算**
 放大到 100–200 ep × 全量数据，再判 floor 是否随规模松动。
 
-**评分/认证（回流本机，不放窗口）**：`scripts/eval_protocol --contestant neural:<ckpt> --contestant-deck <deck>
+**评分/认证（回流 r55600，不放窗口）**：`scripts/eval_protocol --contestant neural:<ckpt> --contestant-deck <deck>
 --seeds 50 --workers 12 --strict-ci --baseline expert:<deck>`（≥50 seeds → Wilson ±0.03）。
 
 ---

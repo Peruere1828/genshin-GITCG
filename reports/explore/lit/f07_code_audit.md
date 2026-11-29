@@ -666,7 +666,7 @@ python -m scripts.parity_store_live \
 
 **用 jsonl 重采一个 deck、重训 A0i、同 seed 认证**：
 
-- 数据：`dvalin_bonk` × 20 opponents × 20 seeds = 400 局（~0.1 h，本机 4.9k 局/h 口径），`--format jsonl`（或 fp32 compact）。
+- 数据：`dvalin_bonk` × 20 opponents × 20 seeds = 400 局（~0.1 h，r55600 4.9k 局/h 口径），`--format jsonl`（或 fp32 compact）。
 - 训练：同一 `mixed_four_decks` 的其余 3 个 deck 不变，只把 dvalin 的 400 局加到 store；重训 A0i（150 ep，~75 min / GPU；CPU 更久）。
 - 评测：seed 900–909 × 20 opponents × 2 sides = 400 局（~0.1 h）。
 - 判据：dvalin 的 A0i 从 0.678 回到 ≥ A0i_noid 的 0.303 且接近 A0 的 0.760；dgeo 不变（因为 dgeo 的卡 id 仍是 fp16 坏的，除非也重采）。如果 dvalin 明显恢复、dgeo 不恢复，**fp16 id 机制被闭环**。

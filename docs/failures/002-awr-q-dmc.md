@@ -38,7 +38,7 @@ related: ["reports/train/bc_scale_datafirst.md", "reports/explore/lit/f02_dagger
 
 - **AWR**：不重开；除非有 per-action advantage（同状态多动作标签）。权重置换对照只用于归档证据。
 - **Q**：只试一次离散 TD3+BC（`CE + α·BC 锚` 或 CQL 式 `logsumexp` 支撑约束）；先做 C1/C2 诊断（off-support argmax、γ=1）。
-- **DMC**：不在本机预算内；需在线自博弈 + 千万局 + 足够 GPU 时间，且先过 parity。
+- **DMC**：不在 r55600 预算内；需在线自博弈 + 千万局 + 足够 GPU 时间，且先过 parity。
 
 ## 不要重演
 

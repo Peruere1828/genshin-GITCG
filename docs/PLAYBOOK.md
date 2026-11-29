@@ -120,7 +120,7 @@ python -m pytest tests/test_feature_parity.py -q
 
 - `train.collect`：一行一局、manifest 指纹护栏、按 `task_index` 断点续跑；父进程流式落盘，不再线性吃内存。
 - compact：fp16 base64（体积 ~0.54×/0.45×）；**新语料必须带 exact definition id**（`token_definition_ids`/`option_definition_ids`）。
-- 采集/训练解耦：本机/WSL 采集 → 存储 → A800 GPU 训练；A800 不做采集/评测（D21）。
+- 采集/训练解耦：r55600/WSL 采集 → 存储 → A800 GPU 训练；A800 不做采集/评测（D21）。
 
 **命令**
 

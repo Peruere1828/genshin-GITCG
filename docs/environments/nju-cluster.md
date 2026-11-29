@@ -1,4 +1,4 @@
-# nju-cluster — 南大集群（暂缓）
+# nju-cluster — 南大集群
 
 ## 事实
 
@@ -13,8 +13,7 @@
 
 ## 状态
 
-**暂缓（D14）**。启用前置：glibc/资产离线适配完成；`scripts/cluster/` 保留为适配起点。
-不要把本机 `conda run -n gitcg` 照搬。
+暂缓使用。
 
 ## 冒烟
 

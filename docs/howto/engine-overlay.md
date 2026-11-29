@@ -7,7 +7,7 @@
 - `refs/` 只读；不修改、不 apply 补丁。
 - 我们的敌人 `.gts` / standalone 改动放 `engine-overlay/`（入库）；构建工作区放 `build/`（gitignore）。
 - 引擎 pin `v0.21.0`；V8 11.6.189.4 纯 CMake；Docker 内一次性首建。
-- `libgitcg.so` 只建一台（本机/WSL 通用）；改敌人数据走增量重链（分钟级）。
+- `libgitcg.so` 只建一台（r55600/WSL 通用）；改敌人数据走增量重链（分钟级）。
 
 ## 流程
 

@@ -160,7 +160,7 @@ bash engine-overlay/scripts/standalone.sh dev   # 会先 apply overlay 再起 de
 # 浏览器 http://localhost:5173/ 勾「AI 对手（HTTP 桥）」（自动取 AI 牌组回填）+「双方 AI 自对弈」
 ```
 
-CORS 默认只放行本机 Origin（`localhost`/`127.0.0.1`/`::1`）；如需其他来源
+CORS 默认只放行本地 Origin（`localhost`/`127.0.0.1`/`::1`）；如需其他来源
 （例如经局域网 IP 访问 dev server）用 `--cors-origin <origin|*>` 显式放行。
 预检响应带 `Access-Control-Max-Age`（`_CORS_MAX_AGE_SECONDS`），浏览器缓存
 OPTIONS 结果，跨域访问时不再每个请求配一次预检。

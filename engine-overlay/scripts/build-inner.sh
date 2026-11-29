@@ -2,7 +2,7 @@
 # engine-overlay/scripts/build-inner.sh
 #
 # **容器内**构建：TS/数据构建 -> generated/js_code.cpp -> cmake/Ninja 链接 libgitcg.so。
-# 由 build-in-docker.sh 以 `-v <repo>:/work -w /work` 拉起；也可直接在本机
+# 由 build-in-docker.sh 以 `-v <repo>:/work -w /work` 拉起；也可直接在宿主机
 # （有 node24+pnpm12+cmake>=3.25+ninja+g++ C++20 时）跑，只跑这一步即可。
 #
 # V8 构建方式（tag v0.21.0）：cbinding/CMakeLists.txt 用 FetchContent 引入
@@ -53,7 +53,7 @@ if [ "${SKIP_PNPM:-0}" != "1" ]; then
   # 注意：不能直接用上游的 `pnpm build "cbinding...,standalone..."`。
   # 那个 filter 会连带构建 @gi-tcg/data 的 devDependency @gi-tcg/assets-manager，
   # 而 assets-manager 的 build:data 会去 https://static-data.piovium.org 拉静态数据
-  # （本机网络不可达）。assets-manager 不是 cbinding 构建所需（仅 data 的 devDep，
+  # （宿主网络不可达）。assets-manager 不是 cbinding 构建所需（仅 data 的 devDep，
   # 用于 regenerate_data），故这里显式排除它。
   log "pnpm --recursive --filter={packages/cbinding}... --filter=!{packages/assets-manager} build"
   pnpm --recursive \

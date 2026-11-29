@@ -3,7 +3,7 @@
 #
 # 单端口可视化观战：standalone 前端（Vite）+ Python AI 桥。
 #
-# 浏览器只访问 `http://<本机 IP>:$PORT/`；前端把 `/bridge/*` 反代到本机
+# 浏览器只访问 `http://<本地 IP>:$PORT/`；前端把 `/bridge/*` 反代到本地
 # `web/ai_rpc_server.py`（见 engine-overlay/overlay/packages/standalone/vite.config.ts），
 # 所以局域网只需要放行一个端口。
 #
@@ -15,7 +15,7 @@
 #
 # 环境变量：
 #   PORT          前端端口（默认 7001）
-#   BRIDGE_PORT   Python 桥端口（默认 8770，仅本机监听，经前端反代）
+#   BRIDGE_PORT   Python 桥端口（默认 8770，仅本地监听，经前端反代）
 #   POLICY        AI 座位的策略 spec（默认 heuristic；也可 legal_random /
 #                 expert:<slug> / neural:<ckpt>）
 #   AI_DECK       可选：桥声明的 AI 牌组 slug（默认空，由 --policy
@@ -23,7 +23,7 @@
 #   SEED          策略种子（默认 20261112）
 #   CONDA_ENV     Python 环境（默认 gitcg）
 #
-# 网页是调试接口：勾「AI 对手（HTTP 桥）」后，对面座位由本机 Python 桥托管；
+# 网页是调试接口：勾「AI 对手（HTTP 桥）」后，对面座位由本地 Python 桥托管；
 # 桥起在 127.0.0.1:$BRIDGE_PORT，只经前端 `/bridge` 反代暴露。
 set -euo pipefail
 

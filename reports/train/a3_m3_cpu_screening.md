@@ -2,7 +2,7 @@
 
 > 日期：2026-10-12｜作者：A3 子代理｜口径：**纯策略**（不接 LLM，PLAN §6.3）
 > 门禁：**「搜索+小网」纯策略 vs 评测池全部 20 套脚本对手 → 整体胜率 ≥ 50%**（M3-CPU，PLAN §4.3 / M2 口径）
-> 机器：本机 12 核 CPU，无 GPU，fp32 CPU 档（d_model 64–128）
+> 机器：r55600（6C/12T） CPU，无 GPU，fp32 CPU 档（d_model 64–128）
 > 原始逐局 JSONL 在 `data/eval/`、`data/replays/`（gitignore）；聚合 scoreboard 在 `reports/explore/`；本报告为唯一入库摘要。
 
 ---
@@ -134,7 +134,7 @@ $PY -m scripts.eval_protocol --sample-sizes
 1. **搜索 teacher 每局成本（首要瓶颈，CPU 绑定）**
    - 实测：`max_searches=8, iterations=4, depth=1, candidate_limit=2, belief_samples=2` 下 **≈9.4 s/局/worker**（160 局、4 worker、6.2 min 墙钟；单 worker 探针 11.5 s/局）。
    - 折算 **≈1.2 s / 搜索**（含 fork 子进程 + 2 belief 确定化 × 4 iteration × 2 candidate rollout）。搜索目标占样本 17%。
-   - 采集 4000 局（本机 4 worker）≈ 2.6 h；这是 CPU 密度任务，**A800 无助于此**（D21：窗口 CPU 配额仅 ~10 核）。
+   - 采集 4000 局（r55600 4 worker）≈ 2.6 h；这是 CPU 密度任务，**A800 无助于此**（D21：窗口 CPU 配额仅 ~10 核）。
 2. **teacher 质量过低**：`depth=1` 近 1-ply + rollout、`candidate_limit=2`、`iterations=4` → 根平均策略噪声大。**这正是"蒸馏 ≈ BC"的最可能原因**：teacher 的软目标没有比 expert 硬标签更有信息量。需先做 teacher 预算消融（iterations/depth/candidate_limit ↑）再放量。
 3. **网络容量/数据量**：CPU 档 d_model 64→128、20→160 局、0→1277 搜索目标，pooled 仅 +0.025–0.04。7.5e3 样本对 20 套异构对手过少（每对手仅 8 局训练样本），**长尾 matchup 欠拟合**（岩/雷系崩盘）。
 4. **无 GPU**：torch 2.14.1+cpu，训练非瓶颈（d128×40ep≈3 min），但**无法用 GPU 放大网络/批推理**，只能停留在 CPU 档。
@@ -143,11 +143,11 @@ $PY -m scripts.eval_protocol --sample-sizes
 
 ## 6. 给 A800 窗口的放量参数建议（遵守 D21：窗口只做 GPU 训练/推理）
 
-**职责切分（D21 硬约束）**：采集/评测留在本机 12 核 + WSL（A800 窗口 CPU 仅 ~10 核，不放采集/评测）；**A800 只做 CVPN 放大训练 + 批推理**；数据本机采集后传入，checkpoint 回流本机做认证。
+**职责切分（D21 硬约束）**：采集/评测留在 r55600（6C/12T） + WSL（A800 窗口 CPU 仅 ~10 核，不放采集/评测）；**A800 只做 CVPN 放大训练 + 批推理**；数据r55600采集后传入，checkpoint 回流 r55600做认证。
 
 | 维度 | CPU 档（本次，ing） | A800 窗口建议 |
 |------|--------------------|----------------|
-| 采集地点 | 本机 12 核（4 worker） | **本机/WSL**（不放 A800）；用 12 worker + 每 worker 1 bridge 提吞吐 |
+| 采集地点 | r55600（6C/12T）（4 worker） | **r55600/WSL**（不放 A800）；用 12 worker + 每 worker 1 bridge 提吞吐 |
 | 采集规模 | 160 局 / 7.5e3 样本 / 1277 搜索目标 | **3000–6000 局 / 1.5e5–4e5 样本**（20 对手 × 150–300 种子）；同 `--all-opponents` |
 | teacher 预算 | iter 4 / depth 1 / cand 2 / max_searches 8 | **先做消融**：iter 16–32 / depth 2 / cand 4–8 / max_searches 16–32；确认 soft-target 有增益再全量放量 |
 | 网络 | d_model 128，belief head，fp32 | **d_model 256–512**（n_heads 8），fp32 或 bf16；batch 256–1024 |

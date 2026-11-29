@@ -76,7 +76,7 @@
 
 - 引擎是用户自备的 Null's Royale APK（15.535.13 / content 15.535.86）打补丁后跑在 MuMu/AVD 里；
   设备网络被 `iptables` 切断、每个原生变更都有 attestation（`attestation.py:45-68`）。
-- 训练/评测都在本机或 Linux AVD 集群；常驻多局：一个引擎进程 0–15 个 slot，共享一条原生执行通道
+- 训练/评测都在 r55600或 Linux AVD 集群；常驻多局：一个引擎进程 0–15 个 slot，共享一条原生执行通道
   （`cr_native_env.py:3224-3290`）。
 - 这部分**不可迁移**（我们没有 Android/模拟器），但它解释了为什么他们的"每局成本"能压到很低。
 
@@ -467,7 +467,7 @@ Hog2     step=616   stage=ppo-league-snapshot  12.68M
 - 模块拆分：`relation_transformer 3.162M`、`lstm_core 2.101M`、`spatial_encoder 0.288M`
   ——独立复现了 daybreak 文档"board network 只有 0.29M"的说法。
 
-**上游测试子集**（全量测试需要 `sc-compression` 与用户自备 APK，本机未跑）：
+**上游测试子集**（全量测试需要 `sc-compression` 与用户自备 APK，r55600未跑）：
 
 ```
 $ PYTHONPATH=/tmp/opencode/fl_deps pytest -q \

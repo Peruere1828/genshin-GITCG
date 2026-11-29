@@ -16,17 +16,17 @@
 
 | 项 | 事实 | 来源 |
 |---|---|---|
-| CLI | 本机 `/home/ubuntuaaa/miniconda3/bin/kaggle` **2.2.4**，账号 `fmyh1828`，`~/.kaggle/kaggle.json` 已配 | 本机实测 |
+| CLI | r55600 `/home/ubuntuaaa/miniconda3/bin/kaggle` **2.2.4**，账号 `fmyh1828`，`~/.kaggle/kaggle.json` 已配 | r55600实测 |
 | GPU 额度 | `kaggle quota` → **GPU 30.00h 剩余 / 30h，2026-10-17 刷新**（即 2 天内可用 ≈**60h**；TPU 20h） | `kaggle quota` |
 | **T4×2 可脚本指定（解决「要手点网页」）** | `kaggle kernels push --accelerator NvidiaTeslaT4`，或 metadata `"machine_shape": "NvidiaTeslaT4"`（官方文档：`NvidiaTeslaT4` = GPU T4 ×2；另有 `NvidiaL4`、`TpuV5E8`） | kaggle-cli 2.2.4 `--help` + `docs/kernels_metadata.md` |
 | **P100：不要指望** | ① Kaggle 已公告 **2026-09-15 停用 P100**；② 即便出现，Kaggle 现行 torch 只编到 **sm_70+**，P100 是 **sm_60** → 直接不可用（除非自装旧 torch，需联网+时间，不划算） | Kaggle 公告 + `Kaggle/docker-python#1546` |
 | 单会话 | **12h 上限**，`kaggle kernels push -t <秒>` 可控；脚本 kernel 支持（`kernel_type: "script"`） | Kaggle 文档 |
 | 机器 | 4 vCPU / 29 GB RAM / **16 GB 显存 ×2** / `/kaggle/working` 20 GB 自动保存 | Kaggle 文档 |
 | 数据集 | **200 GB/数据集**、**200 GB 私有总量**（旧的 20 GB 说法已过时）；挂载在 `/kaggle/input/<slug>`（只读） | Kaggle 文档 |
-| **网络** | Kaggle 的 **blob 上传端点是 `googleapis.com`**，本机直连超时（实测挂在 0 B/s）；**必须走本地代理**（本机 `127.0.0.1:7890`，实测上传 5–30 MB/s） | 本机实测（`~/.kaggle` 已有凭据；`kaggle datasets list` 直连 OK，上传不 OK） |
+| **网络** | Kaggle 的 **blob 上传端点是 `googleapis.com`**，r55600直连超时（实测挂在 0 B/s）；**必须走本地代理**（r55600 `127.0.0.1:7890`，实测上传 5–30 MB/s） | r55600实测（`~/.kaggle` 已有凭据；`kaggle datasets list` 直连 OK，上传不 OK） |
 
 **判读：Kaggle 对我们是「免费的 epoch 预算」，不是「免费的对局引擎」。**
-采集/评测/MCCFR 全在 V8/cffi（CPU），Kaggle 只有 4 vCPU（≈1/3 本机）→ **采集与认证留在本地或 WSL**。
+采集/评测/MCCFR 全在 V8/cffi（CPU），Kaggle 只有 4 vCPU（≈1/3 r55600）→ **采集与认证留在本地或 WSL**。
 
 ### 1.1 训练路径已在本地验证「无引擎可跑」
 
@@ -77,7 +77,7 @@ python -m scripts.datafirst_bc_train --store-cache data/store/double_geo_navia.p
 | T0.2 | 写 `kaggle/` 胶水（kernel 脚本 + metadata + push/pull） | `kaggle kernels push --accelerator NvidiaTeslaT4` | 私有 kernel；`enable_internet: false`（自给自足） |
 | T0.3 | **CPU kernel 冒烟**（不烧 GPU 额度）：挂载数据 → 装 wheel → 1 epoch → 回写 checkpoint | `kaggle kernels status/output` | 验证路径/权限/numpy-torch 版本兼容（pickle：torch≥2.6 默认 `weights_only=True`，本仓全用 `False`） |
 | T0.4 | 实现 §2.2 的 1–3（训练侧）+ 单测 | `tests/test_offline_rl.py` | β=0 ≡ BC；Q 目标不引入隐藏信息到**输入**（只作标签，符合 §C10） |
-| T0.5 | 启动 **worst-matchup 定向补采**（tmux，后台） | `data/replays/tgt_<deck>_<opp>` | 每 deck 取最差 3–5 套对手 × 200–300 种子；本机 ~4,000 局/h |
+| T0.5 | 启动 **worst-matchup 定向补采**（tmux，后台） | `data/replays/tgt_<deck>_<opp>` | 每 deck 取最差 3–5 套对手 × 200–300 种子；r55600 ~4,000 局/h |
 
 ### Day 1 — Kaggle 会话 1（≈10–11h，2 卡并行）＋ 本地认证
 
@@ -112,7 +112,7 @@ python -m scripts.datafirst_bc_train --store-cache data/store/double_geo_navia.p
 | 风险 | 回退 |
 |---|---|
 | 上传太慢/超 20 GB | 只传单 deck store（6 G）+ 该 deck 的实验先跑；多 deck 语料下一版数据集 |
-| numpy/torch pickle 版本不兼容（本机 numpy 2.4 / torch 2.14+cpu） | 用 compact replay 在 Kaggle 侧**现场重建 store**（`datafirst_bc_store.py`），或改用 `.npy` 落盘 |
+| numpy/torch pickle 版本不兼容（r55600 numpy 2.4 / torch 2.14+cpu） | 用 compact replay 在 Kaggle 侧**现场重建 store**（`datafirst_bc_store.py`），或改用 `.npy` 落盘 |
 | 12h 会话被砍 | `-t 39600` 提前优雅退出；`train_arm.py` 幂等（已有 checkpoint 跳过）→ 新版本 kernel 续跑 |
 | Q/DMC 数据不足（仅 ~8k 局 / 372k 决策） | 期望值放低（几个 pp）；通过则说明「自博弈采集」值得投，这是本计划最大的分叉点 |
 | 价值标定后搜索仍 Δ<0 | 正式归档搜索分支（写 §0），资源全投 H2+H5 |
@@ -434,7 +434,7 @@ transformer 长训练（43ep val_acc 0.737 已超池化 CNN 150ep 0.693，容量
 | cap_alld_cvpn_d512_e100 | all_decks_40s（20 deck，40 seeds/matchup） | cvpn d512 | 100 |
 | cap_alld_transformer_d256_l4_e60 | all_decks_40s | transformer 4L | 60 |
 
-**排队中（本机）**：链条结束后自动跑 Group B——给最接近 parity 的四个 deck（SA −0.001、mika −0.024、
+**排队中（r55600）**：链条结束后自动跑 Group B——给最接近 parity 的四个 deck（SA −0.001、mika −0.024、
 aywolfskirk −0.068、natlan −0.085）各采 2,000 局专家对局（密度对齐 Group A），再用 `alld_bc` 补认证
 其余 12 个从未认证的 deck，把 specialist 集合补齐。
 
@@ -467,12 +467,12 @@ aywolfskirk −0.068、natlan −0.085）各采 2,000 局专家对局（密度�
 **Kaggle 事故与修复**：`cap` 网格第一次跑成了 `runs`（SA 网格）——`resolve_pinned_mode()` 的模式白名单
 写死为 `("probe","smoke","runs","h4","alld")`，新加的 `cap` 被静默丢弃、回落到 auto→runs，**烧掉 4.5h/30h**。
 已改为按 `MODE_RUNS` 表校验。副作用不全是坏：`sa_bc_d256_e150`（`sa_all.pt` 稠密语料，val_acc 0.886）
-正好是 SA 需要的专用底座，已回传本机作为 SA 阶梯的起点。
+正好是 SA 需要的专用底座，已回传r55600作为 SA 阶梯的起点。
 
 **已重推 `wave1` 网格**（4 个 Group B 专用底座 + 原 4 个密度/容量对照），并新建语料数据集
 `genshin-gitcg-corpus-gb`（4×2,000 局 + 4-deck/40-seed 密度对照）。
 
-**本机排队**：`run_ladder_wave2.sh` —— SA/mika/aywolfskirk/natlan 各从专用底座起一轮 + dvalin r3，
+**r55600排队**：`run_ladder_wave2.sh` —— SA/mika/aywolfskirk/natlan 各从专用底座起一轮 + dvalin r3，
 全部用新种子（采集 9500–9800/8700，认证 520–569）。
 
 ### 2026-10-25 —— SA 阶梯即使换稠密底座也失败；dvalin 确认平台期；12 deck 摸底完成
@@ -510,9 +510,9 @@ GPU 只花了 ~0.1h（不是大损失），但整晚没有产出。修复：`KER
 dual_mualani_stacks 各 **2,000 局**（种子 11000–11599），store 72k–102k 样本/deck。
 
 **重排 `wave2` 网格**（一个 session，14 run，~7.6h）：Group C 6 个底座 + Group B 4 个底座
-（上一轮没跑成）+ 4 个密度/容量对照；便宜的底座排前面，先解锁本机阶梯。
+（上一轮没跑成）+ 4 个密度/容量对照；便宜的底座排前面，先解锁r55600阶梯。
 
-**同时本机补强**：对两个已达标的 specialist 在**全新种子**上做 20-seed 复验（dgeo 600–619、
+**同时r55600补强**：对两个已达标的 specialist 在**全新种子**上做 20-seed 复验（dgeo 600–619、
 unyielding 620–639，各 800 配对局），把交付件的置信区间收窄。
 
 ### 2026-10-26（续）—— **两个 specialist 在 20 seeds 上通过完整门禁**

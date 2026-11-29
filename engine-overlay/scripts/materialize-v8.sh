@@ -3,7 +3,7 @@
 #
 # 预取 V8 构建 wrapper（piovium/v8-cmake @ versions.env:V8CMAKE_COMMIT，内含 vendor 的
 # V8 源码）到 build/v8-cmake-src，供 FetchContent 用 -DFETCHCONTENT_SOURCE_DIR_V8-CMAKE
-# 直接引用，从而跳过 FetchContent 的非浅克隆（本机 GitHub 吞吐会卡在 ~120K）。
+# 直接引用，从而跳过 FetchContent 的非浅克隆（r55600 的 GitHub 吞吐会卡在 ~120K）。
 #
 # 幂等：源目录已 pin 到该 commit 且 V8 版本匹配则跳过。
 

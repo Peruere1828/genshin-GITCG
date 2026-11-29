@@ -51,7 +51,7 @@ tag `v0.21.0` 的 `packages/cbinding/CMakeLists.txt` 用 FetchContent 引入
 
 - **没有 depot_tools / gclient / `V8_WORKSPACE` / `V8_OFFLINE` / `V8_BUILD_JOBS`**。
 - 不需要数 GB 的 GN/LLVM 下载；V8 版本 `11.6.189.4`。
-- FetchContent 默认做**非浅克隆**，本机对 `piovium/v8-cmake`（~52MB 全历史）
+- FetchContent 默认做**非浅克隆**，r55600 对 `piovium/v8-cmake`（~52MB 全历史）
   的克隆会卡在 ~120K；故 `materialize-v8.sh` 先浅取到 `build/v8-cmake-src`，
   构建时用 `-DFETCHCONTENT_SOURCE_DIR_V8-CMAKE=build/v8-cmake-src` 直接引用。
 
@@ -103,7 +103,7 @@ SKIP_IMAGE=1 SKIP_MATERIALIZE=1 bash engine-overlay/scripts/build-in-docker.sh
 
 上游 `pnpm build "cbinding...,standalone..."` 的 filter 会连带构建
 **`@gi-tcg/assets-manager`**（`@gi-tcg/data` 的 devDep），而它的 `build:data` 会去
-`https://static-data.piovium.org` 拉静态数据。该主机在本机网络 **不可达**
+`https://static-data.piovium.org` 拉静态数据。该主机在当前网络 **不可达**
 （Railway 主机，IPv4/IPv6 均 connect timeout）。
 
 - `assets-manager` **不是** cbinding 构建所需（cbinding 的 `js_code.cpp` 只依赖
@@ -148,14 +148,14 @@ bash engine-overlay/scripts/standalone.sh build   # 构建 standalone 全部 wor
 bash engine-overlay/scripts/standalone.sh dev     # http://localhost:5173/
 ```
 
-静态数据/素材走本机可达镜像 `https://gi-tcg-assets-api-hf.guyutongxue.site/`
+静态数据/素材走本地可达镜像 `https://gi-tcg-assets-api-hf.guyutongxue.site/`
 （上游默认 `static-data.piovium.org` 在本网络不可达），`GI_TCG_ASSETS_BASE_URL` 可覆盖。
 另有 HTTP 桥原型（浏览器引擎 ↔ Python）见 `web/ai_rpc_server.py` 与
 `overlay/packages/standalone/README.md`；协议/状态见 `web/README.md`。
 
 ## 构建记录（PvE-B0，2026-10-12）
 
-首建（本机 12 核 / 30G，`BUILD_JOBS=8`，Docker 内）：
+首建（r55600：6C/12T / 30G，`BUILD_JOBS=8`，Docker 内）：
 
 | 阶段 | 起始 → 结束 | 耗时 |
 |---|---|---|
@@ -207,7 +207,7 @@ bash engine-overlay/scripts/standalone.sh dev     # http://localhost:5173/
   `patches/stage-rules.patch`；同样的文件也在 `overlay/`，`apply-overlay.sh` 自动应用。
 - 无该属性时行为与补丁前一致：不添加状态字段、不改变首个 pause 边界
   （同 fixture 初始 state JSON 逐字节相同）。`envs.match.run_match(stage_rules=None)` 即此路径。
-- 构建：本机 `pnpm build` 生成 `js_code.cpp`（V8 不重编），docker 增量重链 **~4 s**。
+- 构建：在 r55600 上 `pnpm build` 生成 `js_code.cpp`（V8 不重编），docker 增量重链 **~4 s**。
 - 产物 `build/artifacts/libgitcg.so`，**36,632,368 bytes**，
   `sha256=da8e20201e6d2b5ab42ec6497a7dacd86cdd059b94b8dc4ee49a1ef3f8c8616a`；
   `overlay_tree_sha256=3c0c18463a842650fe7b10accc3cc7dfb92cd92c7279ba351bb757fd1ffe8b44`。
