@@ -221,6 +221,45 @@ for _seed in (0, 1):
 
 MODE_RUNS["p2_critic"] = P2_CRITIC_RUNS
 
+# P1b (2026-11-29, after the v21 post-mortem). Two defects found in the first
+# attempt, so the arms are re-run rather than reinterpreted:
+#   1. `--critic-only` trained through the *shared trunk* (value loss backprops
+#      into `token_proj`), so the "frozen policy" moved: val_acc 0.819 -> 0.776
+#      while the value loss fell. Fixed by detaching the representation.
+#   2. The frozen-critic PG arms kept the co-trained-critic learning rate
+#      (2e-5): KL 0.27 (cal) / 0.86 (gae95) against 0.013 for the control, i.e.
+#      a different-sized update, not a different mechanism. PLAYBOOK §7.7 says
+#      re-measure "lr -> KL -> val_acc" whenever the gradient changes.
+# This grid is that ladder: one fixed critic, λ=0.95 at three learning rates plus
+# a matched-KL control. Only the rung with KL < 0.05 gets a 3-seed comparison.
+P1B_RUNS = [{
+    "name": "p1b_critic_pub", "store": "dvalin_bonk.pt", "loss": "ce",
+    "critic_only": True, "init_from": "data/store/tg3_bc_e20_s0.pt",
+    "epochs": 8, "lr": 1e-3, "batch_size": 512, "d_model": 256,
+    "select_metric": "val_value", "save_best": True,
+    "best_out": "/kaggle/working/checkpoints/p1b_critic.best.pt",
+    "seed": 0, "run_timeout": 3600,
+}]
+for _lr, _tag in ((2e-6, "lr2e6"), (5e-6, "lr5e6"), (1e-5, "lr1e5")):
+    P1B_RUNS.append({
+        "name": f"p1b_gae95_{_tag}", "store": "r6_dvalin_sp2000.pt", "loss": "pg",
+        "init_from": "/kaggle/working/checkpoints/p1b_critic.best.pt", "epochs": 2,
+        "lr": _lr, "batch_size": 256, "batch_games": 50, "batch_samples_cap": 8192,
+        "pg_entropy": 0.01, "pg_anchor_kl": 0.2, "grad_clip": 1.0, "d_model": 256,
+        "no_privileged": True, "freeze_critic": True, "pg_gae_lambda": 0.95,
+        "seed": 0, "run_timeout": 5400,
+    })
+P1B_RUNS.append({
+    "name": "p1b_cal_lr5e6", "store": "r6_dvalin_sp2000.pt", "loss": "pg",
+    "init_from": "/kaggle/working/checkpoints/p1b_critic.best.pt", "epochs": 2,
+    "lr": 5e-6, "batch_size": 256, "batch_games": 50, "batch_samples_cap": 8192,
+    "pg_entropy": 0.01, "pg_anchor_kl": 0.2, "grad_clip": 1.0, "d_model": 256,
+    "no_privileged": True, "freeze_critic": True, "seed": 0, "run_timeout": 5400,
+})
+
+MODE_RUNS["p1b"] = P1B_RUNS
+
+
 
 SMOKE_RUNS = [
     {"name": "smoke_ce", "store": "smoke.pt", "loss": "ce", "epochs": 2, "d_model": 64, "train_limit": 512},

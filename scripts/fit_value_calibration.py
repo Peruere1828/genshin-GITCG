@@ -33,6 +33,24 @@ from train.model import load_cvpn_model
 from train.value_calibration import PlattCalibration, gate_report
 
 
+def _value_of(model, store, tokens, token_mask, options, option_mask, index, device):
+    """Value for these samples, feeding the critic its privileged vector when it has one.
+
+    A D30/PTIE critic is *trained* with the god's-eye vector and must be evaluated
+    the same way here: calling ``model(...)`` would silently score the learned null
+    branch, i.e. gate a different function than the one GAE uses (2026-11-29).
+    """
+    priv = (
+        T._collate_privileged(store, index, device)
+        if getattr(model, "has_privileged", False)
+        else None
+    )
+    _, value = model.forward_all(
+        tokens, token_mask, options, option_mask, privileged=priv
+    )
+    return value
+
+
 def _predict(model, store, device: str, batch: int = 512) -> torch.Tensor:
     values: list[torch.Tensor] = []
     with torch.no_grad():
@@ -41,7 +59,7 @@ def _predict(model, store, device: str, batch: int = 512) -> torch.Tensor:
             tokens, token_mask, options, option_mask, _teacher, _values = T._collate(
                 store, index, device
             )
-            _, value = model(tokens, token_mask, options, option_mask)
+            value = _value_of(model, store, tokens, token_mask, options, option_mask, index, device)
             values.append(value.detach().float().cpu())
     if not values:
         return torch.empty((0,))
@@ -79,7 +97,7 @@ def _predict_index(model, store, index: list[int], device: str, batch: int = 512
             tokens, token_mask, options, option_mask, _teacher, _values = T._collate(
                 store, chunk, device
             )
-            _, value = model(tokens, token_mask, options, option_mask)
+            value = _value_of(model, store, tokens, token_mask, options, option_mask, chunk, device)
             values.append(value.detach().float().cpu())
     return torch.cat(values) if values else torch.empty((0,))
 

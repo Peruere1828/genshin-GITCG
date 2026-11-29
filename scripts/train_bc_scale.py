@@ -590,9 +590,15 @@ def run_batch(model, store, index, device, value_coef,
         # D30: privileged state feeds the critic only; the policy loss below is
         # still computed from the public-observation logits alone.
         privileged = _collate_privileged(store, index, device)
+    critic_only = bool(getattr(config, "critic_only", False)) if config is not None else False
     if privileged is not None:
         logits, value = model.forward_all(
-            tokens, token_mask, options, option_mask, privileged=privileged
+            tokens, token_mask, options, option_mask, privileged=privileged,
+            detach_value_input=critic_only,
+        )
+    elif critic_only:
+        logits, value = model.forward_all(
+            tokens, token_mask, options, option_mask, detach_value_input=True
         )
     else:
         logits, value = model(tokens, token_mask, options, option_mask)

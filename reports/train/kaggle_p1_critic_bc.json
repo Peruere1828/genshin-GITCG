@@ -1,0 +1,196 @@
+{
+  "kind": "datafirst_bc",
+  "generated": "2026-11-29T15:07:12",
+  "store_cache": "/kaggle/working/repo/data/store/dvalin_bonk.pt",
+  "arch": "cvpn",
+  "d_model": 256,
+  "has_history": false,
+  "history_branch": false,
+  "config": {
+    "epochs": 8,
+    "lr": 0.001,
+    "batch_size": 512,
+    "value_coef": 0.5,
+    "weight_decay": 0.0,
+    "seed": 0,
+    "device": "cuda",
+    "log_every": 1,
+    "save_best": true,
+    "select_metric": "val_value",
+    "best_path": "/kaggle/working/checkpoints/p1_critic.best.pt",
+    "best_epoch": 6,
+    "best_metric": 0.17226,
+    "loss": "ce",
+    "value_loss": "mse",
+    "value_smooth": 0.0,
+    "pg_entropy": 0.01,
+    "pg_advantage_norm": true,
+    "pg_anchor_kl": 0.0,
+    "batch_games": 0,
+    "batch_samples_cap": 8192,
+    "grad_clip": 0.0,
+    "pg_gae_lambda": -1.0,
+    "critic_only": true,
+    "freeze_critic": false,
+    "privileged": false,
+    "privileged_dropout": 0.1,
+    "history_branch": false
+  },
+  "store_meta": {
+    "replay_dirs": [
+      "data/replays/dfbc_dvalin_bonk_c80"
+    ],
+    "games": 1600,
+    "skipped_games": 0,
+    "duplicate_games": 0,
+    "events": 78057,
+    "train_samples": 73904,
+    "val_samples": 4153,
+    "load_seconds": 14.0,
+    "seed_start": 0,
+    "val_every": 25
+  },
+  "n_train_full": 73904,
+  "n_val_full": 4153,
+  "n_train": 73904,
+  "n_val": 4153,
+  "train_limit": null,
+  "train_seconds": 40.3,
+  "history": [
+    {
+      "epoch": 0,
+      "loss": 0.40755,
+      "ce": 0.34925,
+      "value": 0.11661,
+      "acc": 0.86667,
+      "val_ce": 0.58185,
+      "val_acc": 0.8192,
+      "val_value": 0.18496,
+      "val_n": 4153
+    },
+    {
+      "epoch": 1,
+      "loss": 0.43984,
+      "ce": 0.38305,
+      "value": 0.11358,
+      "acc": 0.85699,
+      "val_ce": 0.696,
+      "val_acc": 0.7963,
+      "val_value": 0.1757,
+      "val_n": 4153
+    },
+    {
+      "epoch": 2,
+      "loss": 0.49777,
+      "ce": 0.44225,
+      "value": 0.11104,
+      "acc": 0.84475,
+      "val_ce": 0.61575,
+      "val_acc": 0.8119,
+      "val_value": 0.1804,
+      "val_n": 4153
+    },
+    {
+      "epoch": 3,
+      "loss": 0.54469,
+      "ce": 0.49001,
+      "value": 0.10936,
+      "acc": 0.8363,
+      "val_ce": 0.65825,
+      "val_acc": 0.8069,
+      "val_value": 0.1816,
+      "val_n": 4153
+    },
+    {
+      "epoch": 4,
+      "loss": 0.59543,
+      "ce": 0.54132,
+      "value": 0.10823,
+      "acc": 0.82786,
+      "val_ce": 0.71457,
+      "val_acc": 0.798,
+      "val_value": 0.19341,
+      "val_n": 4153
+    },
+    {
+      "epoch": 5,
+      "loss": 0.63418,
+      "ce": 0.58048,
+      "value": 0.1074,
+      "acc": 0.82359,
+      "val_ce": 0.77201,
+      "val_acc": 0.7905,
+      "val_value": 0.19131,
+      "val_n": 4153
+    },
+    {
+      "epoch": 6,
+      "loss": 0.69585,
+      "ce": 0.6427,
+      "value": 0.1063,
+      "acc": 0.81389,
+      "val_ce": 0.85158,
+      "val_acc": 0.7773,
+      "val_value": 0.17226,
+      "val_n": 4153
+    },
+    {
+      "epoch": 7,
+      "loss": 0.76445,
+      "ce": 0.71171,
+      "value": 0.10547,
+      "acc": 0.80623,
+      "val_ce": 0.87383,
+      "val_acc": 0.7761,
+      "val_value": 0.19103,
+      "val_n": 4153
+    }
+  ],
+  "checkpoint": "/kaggle/working/checkpoints/p1_critic_bc.part.pt",
+  "best_checkpoint": "/kaggle/working/checkpoints/p1_critic.best.pt",
+  "best_epoch": 6,
+  "best_metric": 0.17226,
+  "n_definition_ids": 0,
+  "n_events": 78057,
+  "privileged": false,
+  "privileged_dim": 0,
+  "n_privileged": 0,
+  "n_missing_privileged": 73904,
+  "engine_lock": {
+    "engine": {
+      "repo": "https://github.com/piovium/genius-invokation",
+      "commit": "6f01d5c1c1cee1791d6b9b3bfff5312208ce0a21",
+      "pybinding_version": "0.21.0"
+    },
+    "overlay": {
+      "source_tag": "v0.21.0",
+      "source_commit": "c94826b4611a19f0057d667f7db3b0f9aaf68c7e",
+      "overlay_tree_sha256": "b24abd17bedeb98cf94ec620f676b60fc6ab42f48082930306c8541c7ba9bdbe",
+      "libgitcg_sha256": "2528401fce965728a6203f05a24bfe277b9ccf4f15f7fe9cb73b238bab6620c4",
+      "libgitcg_bytes": 36632368,
+      "stage_rules_patch": "engine-overlay/patches/stage-rules.patch",
+      "notify_coalesce_patch": "engine-overlay/patches/notify-coalesce.patch",
+      "notify_mode_attr": 2100,
+      "updated": "2026-11-22"
+    },
+    "cards": {
+      "data_version": "v4-latest-CHS@2026-10-07",
+      "pool_note": "跟随最新卡池；升级按大版本显式迁移，不追中间小版本"
+    },
+    "reference": {
+      "rebel_base_rl_commit": "b211b031cbfaa1117a60290b32c102fa166a9517"
+    },
+    "runtime": {
+      "python": "3.12",
+      "platform": "linux",
+      "shuffle": "python_seeded_no_shuffle"
+    }
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "gitcg_version": "0.21.0",
+    "engine_ref_commit": null,
+    "notify_mode": "full"
+  }
+}

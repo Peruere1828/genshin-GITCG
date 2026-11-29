@@ -244,6 +244,7 @@ class CVPN(nn.Module):
         options: torch.Tensor,         # (B, K, option_dim)
         option_mask: torch.Tensor,     # (B, K) bool
         privileged: torch.Tensor | None = None,  # (B, privileged_dim) god's-eye state
+        detach_value_input: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Policy logits and value in one pass.
 
@@ -271,8 +272,13 @@ class CVPN(nn.Module):
         repeated = global_vec.unsqueeze(1).expand(-1, option_vec.size(1), -1)
         logits = self.option_scorer(torch.cat([repeated, option_vec], dim=-1)).squeeze(-1)
         logits = logits.masked_fill(~option_mask, float("-inf"))
+        # ``--critic-only`` must not move the representation the actor reads (the
+        # trunk is shared): detach it so only the value branch trains. Without this
+        # a "critic-only" fit silently rewrites the policy (measured 2026-11-29:
+        # val_acc 0.819 -> 0.776 while the value loss fell).
+        value_input = global_vec.detach() if detach_value_input else global_vec
         value = activate_value(
-            self._value_from(global_vec, privileged).squeeze(-1), self.config
+            self._value_from(value_input, privileged).squeeze(-1), self.config
         )  # (B,)
         return logits, value
 
@@ -599,6 +605,7 @@ class TransformerCVPN(nn.Module):
         options: torch.Tensor,         # (B, K, option_dim)
         option_mask: torch.Tensor,     # (B, K) bool
         privileged: torch.Tensor | None = None,  # (B, privileged_dim) god's-eye state
+        detach_value_input: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Same contract as :meth:`CVPN.forward_all` (D30: critic-only privileged)."""
         pad = ~token_mask  # True = ignore in attention
@@ -622,7 +629,8 @@ class TransformerCVPN(nn.Module):
         )  # (B, K, d)
         logits = self.option_scorer(torch.cat([attended, option_vec], dim=-1)).squeeze(-1)
         logits = logits.masked_fill(~option_mask, float("-inf"))
-        value = activate_value(self._value_from(pooled, privileged).squeeze(-1), self.config)
+        value_input = pooled.detach() if detach_value_input else pooled
+        value = activate_value(self._value_from(value_input, privileged).squeeze(-1), self.config)
         return logits, value
 
     def _value_from(self, pooled: torch.Tensor, privileged: torch.Tensor | None) -> torch.Tensor:

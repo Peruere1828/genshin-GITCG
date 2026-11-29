@@ -106,3 +106,7 @@ def test_critic_only_freezes_the_policy():
     loss.backward()
     assert model.value_head[0].weight.grad is not None
     assert model.option_scorer[0].weight.grad is None
+    # ...and the shared trunk the actor reads must not move either (the 2026-11-29
+    # bug: a "critic-only" fit rewrote the policy via the shared representation)
+    assert model.token_proj[0].weight.grad is None
+    assert model.option_proj[0].weight.grad is None
