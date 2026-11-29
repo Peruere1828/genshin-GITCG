@@ -62,6 +62,11 @@
   ② 冻结 critic 的 PG 臂沿用联合训练 critic 的 lr（KL 0.27/0.86，对照 0.013）。
   修法：value 输入 detach（`detach_value_input`）+ `p1b` lr 阶梯（λ=0.95，lr 2e-6/5e-6/1e-5 + 同 lr 对照）。
   **v24 (`p1b`) 已排队**；只有 KL<0.05 的那一档进 3-seed 比较。
+- **P1 引擎级结论（800 配对局，seeds 13000/13100，`neural:` 对 `neural:`）**：
+  GAE(λ=.95) 轮 vs 其来源 `tg3`：Δ **+0.006** [−0.014,+0.027]（功效 0.09，n=800 只能看 ≥4pp）；
+  同 KL 机制对照（gae95 vs cal，均 lr 5e-6，KL 0.0045 / 0.0055）：Δ **−0.016** [−0.033,+0.002]，
+  conservative CI_low **−0.041 → 非劣失败**。→ 该配置下 GAE 无收益且未过非劣，不放大；
+  按自家规则仍需 ≥3 seeds 才能判死。
 - **P2 第一次结果（v23，4 臂 OK + 本地复现）：结构化特权 critic 不成立**。同一 2000 局
   expert-vs-expert 语料、同一 eval 划分（9,000 样本，按局 5 折）：
   init `tg3` band 11.0pp / AUC 0.782；public critic 9.1 / 8.7pp、AUC 0.786 / 0.772；
@@ -69,6 +74,10 @@
   且结构化不优于 public → 该语料上瓶颈是 critic 拟合/标签，不是特权通道；
   PG 轮不启动（判据是"struct 必须优于 pub 才进 PG"）。
   证据：`reports/train/value_calib_p2_{tg3,pub,struct}.json`、`..._kaggle_{arm}_s{0,1}.json`。
+- **P2 自我对局语料（`p2_struct_sp`，teacher=tg3#t=1.0）两 seed**：band struct **4.9 / 7.3pp**、
+  public **6.2 / 10.0pp**、init 5.6pp；AUC 0.700/0.686 vs 0.711/0.708。
+  → 结构化特权**两 seed 都优于 public**（+1.3 / +2.7pp），但 4 个测量里只有 1 个过 <5pp；
+  **方向支持、未认证**；PG 轮只允许用通过 gate 的那一臂（s0），且结果见上（无引擎增益）。
 
 **已冻结**：搜索（D23/D30）、LLM 辅助（D33）、shared generalist（failures/004）、
 弱 deck 课程（40–80 局/matchup 噪声上优化）、把绝对强度当唯一主指标。
