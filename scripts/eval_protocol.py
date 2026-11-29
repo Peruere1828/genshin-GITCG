@@ -440,7 +440,8 @@ def _print_report(report: dict[str, Any]) -> None:
               f"n={paired['n_pairs']} noninferior={merge.get('noninferior')} "
               f"clean={merge.get('clean')} merge_accept={merge.get('accept')}")
         print(f"[eval] paired CI used={merge.get('ci')} ({merge.get('ci_used')}) "
-              f"low={merge.get('ci_low'):+.3f} | cluster_boot_low={paired['cluster_boot_ci_low']:+.3f} "
+              f"low={merge.get('ci_low') if merge.get('ci_low') is not None else float('nan'):+.3f} "
+              f"| cluster_boot_low={paired['cluster_boot_ci_low']:+.3f} "
               f"| power(1set)={power.get('single', 0):.2f} power(D32 both)={power.get('both_halves', 0):.2f}")
 
 
@@ -503,7 +504,10 @@ def main(argv: list[str] | None = None) -> int:
         opponents=opponents,
         seeds=seeds,
         sides=tuple(args.sides),
-        mode=args.mode,
+        # ``--mode`` was removed with the LLM-assisted path (D33) but this call site
+        # kept reading it, so ``eval_protocol`` raised AttributeError on every run
+        # (same dangling-reference class as kaggle/train_arm ``DEFAULT_RUNS``).
+        mode=PURE,
         workers=workers,
         base_seed=args.seed_start,
         tag=args.tag,

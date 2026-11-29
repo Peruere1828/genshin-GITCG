@@ -480,12 +480,18 @@ def merge_gate(
         }
     noninferior = bool(noninferiority_gate(paired, tolerance=tolerance)["accept"])
     clean = bool((gates or {}).get("clean_pass", False))
+    ci = noninferiority_gate(paired, tolerance=tolerance)
     return {
         "available": True,
         "tolerance": tolerance,
         "noninferior": noninferior,
         "clean": clean,
         "accept": bool(noninferior and clean),
+        # Surface the estimator that decided, so a reader never has to guess which
+        # of the three paired bounds the verdict used (D34).
+        "ci": ci["ci"],
+        "ci_used": ci["ci_used"],
+        "ci_low": ci["ci_low"],
     }
 
 
