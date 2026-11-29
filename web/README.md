@@ -3,6 +3,39 @@
 本目录放 **Web 人机调试界面** 的 Python 侧最小服务，配合
 `engine-overlay/overlay/packages/standalone/` 的浏览器端改动使用。
 
+## 观察员协议（现行）
+
+用途：让人类**观察员**观看「模型 vs 模型」或「模型 vs 人类」，而不是把 Web 当成另一个训练入口。
+
+| 角色 | 座位 | 由谁托管 | 策略 |
+|---|---|---|---|
+| **模型位**（固定） | `ai_seat` / `model_seat` | Python 桥 | `--policy`（checkpoint / expert / 占位） |
+| **观察员位** | `human_seat` / `observer_seat` | 观察员本人，或 Python 桥 | 人类：浏览器；模型：`--policy-other`（留空复用 `--policy`） |
+
+观察员在开局前决定：
+
+1. **观察员位是模型还是人类**：`observer_side = "model" | "human"`。选 `model` 即观战两个模型。
+2. **先后手**：`first_player = "observer" | "model"`。引擎 seat0 恒先手，前端把它落成
+   `human_seat` 的具体座位；协议同时记录 `first_player` 便于日志口径。
+3. **双方卡组**：浏览器分别提交两个座位的牌组对象；模型位牌组应与 `--ai-deck` 一致。
+4. **随机种子**：`seed`（0–2³¹−1）。同一 seed 同时喂给引擎 `randomSeed`（洗牌/骰子）
+   与桥的策略采样 RNG；同牌组 + 同先手 + 同 seed 可复现整局。
+
+**输入原样转发（硬约束）**：`/notify` 只保存引擎发给该座位的 `notification.state`，
+`/rpc` 把它和 RPC 请求原样交给 `envs.policy` 的 `choose()`；桥**不**做掩码/解掩码、
+不补上帝视角、不注入观察员信息、不改变牌组/种子。唯一的转换是 protobuf-ts JSON 的
+oneof 形状 → Python proto（`_flatten_ts_oneofs`），与训练/`envs.match` 用的是同一个
+`build_decision_context`。因此模型在 Web 里看到的输入与平常训练/评测**没有本质差异**。
+
+**历史通道**：每个 session 一份共享 `MatchHistory`。桥托管的座位由 `RepoPolicy`
+在每次 `choose()` 后记录；人类座位的每一步由浏览器把引擎刚给它的
+`request`/`response`/`notification.state` 回传到 `/decision`，桥用同一套上下文重建
+后记录。这样 `include_history` 的模型在「人类对手」与「双模型」两种模式下拿到的
+历史序列都与训练时同构。
+
+观察员本人对局时，观察员座位由浏览器 `uiIo` 托管，桥只服务模型位；选择「对面也是模型」
+时两个座位都走桥（各自独立 RNG / 决策计数 / `seq`）。
+
 ## `ai_rpc_server.py`
 
 纯标准库（`http.server`）实现，把引擎的 `PlayerIO` RPC 用 HTTP 暴露给浏览器：
@@ -11,7 +44,8 @@
 |---|---|---|
 | `POST /rpc` | `{"session","who":0\|1,"request":RpcRequest}` | `RpcResponse` |
 | `POST /notify` | `{"session","who","seq","notification":{mutation,state}}` | `{"applied":bool,"seq","state_seq"}` |
-| `POST /session` | `{"session","meta":{version,ai_seat,human_seat,ai_self_play,decks},"resume?":bool}` | 会话记录 + `deck_mismatch` + `seat_specs` + `runs` + `seq_base`（`resume:true`＝续局，给 seq 基线） |
+| `POST /decision` | `{"session","who","request","response","notification":{"state"}}` | `{"ok"}`：观察员（人类）这一步回传，只进共享 `MatchHistory`，桥不决策、不改输入 |
+| `POST /session` | `{"session","meta":{version,ai_seat,model_seat,human_seat,observer_seat,observer_side,first_player,seed,ai_self_play,decks},"resume?":bool}` | 会话记录 + `deck_mismatch` + `seat_specs` + `runs` + `seq_base`（`resume:true`＝续局，给 seq 基线） |
 | `POST /game-end` | `{"session","winner","rounds","aborted?":bool,"abort_reason?":str}` | `{"ok","closed","aborted"}`（`aborted:true`＝故障局，归档成 `io_error`、不记胜负） |
 | `POST /game-log` | `{"session","log"}` | `{"ok","dir"}`（引擎日志归档） |
 | `GET /health` | – | `{"ok":true,"policy","rpc","notify","sessions","stale_notify","ai_deck","log_dir"}` |
@@ -25,7 +59,7 @@
 ### 三个隔离维度（T1/T2）
 
 - **座位**：引擎 `exposeState(who,…)` 按座位掩码（自己手牌/骰子可见、对手隐 id），
-  所以每个 `(session, who)` 各存一份 `latest_state` 与策略实例——双方 AI 自对弈时
+  所以每个 `(session, who)` 各存一份 `latest_state` 与策略实例——双模型观战时
   不再互相覆盖（否则某座位会拿到对手视角的掩码态：自家手牌反被隐藏）。
 - **会话**：一局一个 id（浏览器每局 `crypto.randomUUID()`），状态 / 策略 / 决策
   计数 / 日志目录都按 session 隔离，多开标签页不串局。策略 role = `web{who}`
@@ -48,6 +82,7 @@
 |---|---|---|
 | 占位策略（默认） | 不给 `--policy` | 纯标准库；`--strategy greedy\|random` + `--seed` |
 | 模型桥 | `--policy SPEC` | `envs.policy.build_policy` 全 spec（`neural:<ckpt>[#t=]` / `heuristic` / `legal_random` / `expert:<slug>` / `random`）；**每个 (会话, 座位) 一个独立实例** |
+| 观察员侧模型 | `--policy-other SPEC` | 仅 `observer_side=model` 时生效；留空复用 `--policy`。观察员本人对局时忽略 |
 
 reps/train/torch 只在请求模型策略时延迟导入，默认路径仍是零依赖。任何加载 /
 转换 / `choose()` / 非法动作码失败都写 stderr 并回退占位策略，handler 不 500
@@ -64,15 +99,15 @@ reps/train/torch 只在请求模型策略时延迟导入，默认路径仍是零
 
 原因：脚本专家规则是按自家牌组写的，牌组不符会**静默变蠢**。
 
-## 牌组与先手（D28：不做选择）
+## 牌组与先手（观察员显式输入）
 
 牌组与先手都是**显式输入**，桥不替任何人挑牌、也不掷先手：
 
 - 「我的牌组」「AI 牌组」在配置页填定（分享码或 NPC 阵容对象），开局原样使用；
 - AI 座位的牌组由 `--ai-deck <slug>`（或 `--policy expert:<slug>` 隐含）声明，
   `GET /ai-deck` 只做回读，不做反选；
-- 先手由配置页二选（人类 / AI），**没有随机分支**。引擎 seat0 恒先手，所以
-  「AI 先手」= 真人坐 seat1。
+- 先手由观察员二选（观察员侧 / 模型侧），**没有随机分支**。引擎 seat0 恒先手，
+  所以「模型侧先手」= 观察员坐 seat1；双模型观战时同理。
 
 **策略改派**：`/session` 时若 base 策略是 deck-specific 的 `expert:*`，就按**各座位
 实际牌组**改派——池内 20 套派它自己的 `expert:<slug>`（人的牌组若也是池内套，自对弈
@@ -82,7 +117,7 @@ reps/train/torch 只在请求模型策略时延迟导入，默认路径仍是零
 
 前端流程（D18 → D28）：填双方牌组 → 选先手（人类 / AI）→ 开局。
 
-## C3 NPC 阵容（D18：人可持 NPC 敌人卡组）
+## C3 NPC 阵容（**辅助实验，随时可能移除；当前不对可用性作任何要求**）
 
 `GET /npc-decks` → `web/npc_decks.py`（`assets` 字段由 `web/npc_assets.py` 提供），**全部 16 关原样返回，不跳过、不凑 3 人**：
 
@@ -151,13 +186,20 @@ conda run -n gitcg python web/ai_rpc_server.py --port 8770 \
     --policy "neural:data/checkpoints/curve_dfbcsa_e15_d128_n48000.pt#t=0.2" \
     --ai-deck superconduct_aggro
 
+# 双模型观战（观察员位用第二个 checkpoint）：
+conda run -n gitcg python web/ai_rpc_server.py --port 8770 \
+    --policy "neural:data/checkpoints/rl_shenhe2_shenhe_double_swirl.pt#t=0" \
+    --policy-other "neural:data/checkpoints/rl_ungeo3_unyielding_geo.pt#t=0" \
+    --ai-deck shenhe_double_swirl
+
 # 脚本专家（牌组自动对齐 + 逐决策日志）：
 conda run -n gitcg python web/ai_rpc_server.py --port 8770 \
     --policy expert:superconduct_aggro
 
 # 另开一个终端：
 bash engine-overlay/scripts/standalone.sh dev   # 会先 apply overlay 再起 dev server
-# 浏览器 http://localhost:5173/ 勾「AI 对手（HTTP 桥）」（自动取 AI 牌组回填）+「双方 AI 自对弈」
+# 浏览器 http://localhost:5173/ 勾「AI 对手（HTTP 桥）」（自动取 AI 牌组回填）；
+# 「观察员侧也用模型」= 双模型观战
 ```
 
 CORS 默认只放行本地 Origin（`localhost`/`127.0.0.1`/`::1`）；如需其他来源
@@ -169,9 +211,9 @@ OPTIONS 结果，跨域访问时不再每个请求配一次预检。
 
 ## 定位
 
-这是**调试/训练辅助接口**，不进口径验收（D18）。C2 已把占位策略接到
-`reps/` + `train/` 的 CVPN checkpoint（`--policy neural:...`），即
-「HTTP 桥 → 本地模型」。LLM 辅助档已移除（D33）。
+这是**观察员调试接口**，不进口径验收（D18）。固定模型位 + 观察员位（人类或第二个模型），
+牌组/先手/种子由观察员显式指定；模型输入原样来自 `notification.state`。
+LLM 辅助档已移除（D33）。NPC PvE 相关能力标为辅助实验，随时可能移除。
 
 ## 测试
 

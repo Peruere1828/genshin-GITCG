@@ -1,5 +1,6 @@
-# howto — NPC PvE 调试系统
+# howto — NPC PvE 调试系统（辅助实验，随时可能移除）
 
+> **随时可能移除；当前不对可用性作任何要求。**
 > 数据权威：`configs/npc/README.md`；代码入口：`npc/README.md`；
 > 报告：`reports/npc/pve_v1_gate.md`。定位：调试/训练辅助，独立 PvE 门禁。
 

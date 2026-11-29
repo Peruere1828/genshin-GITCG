@@ -130,9 +130,9 @@ python -m train.collect --deck <deck> --all-opponents --seed-start 0 --seed-coun
 python -m scripts.datafirst_bc_store --replays data/replays/<tag> --store-cache data/store/<tag>.pt
 ```
 
-## 6. NPC PvE 调试系统（辅助线，不进口径）
+## 6. NPC PvE 调试系统（辅助实验，随时可能移除）
 
-- 定位：调试/训练辅助；**不参与强度验收**（D33 保留，D29 冻结扩功能）。
+- **随时可能移除；不对可用性作任何要求**，不参与强度验收（D33）。
 - 门禁 PvE-v1：`configs/npc/contestant_deck.json` × 16 关 × 多种子，三星 ≥60%；当前 PASS 74.7%，但支援区/多轮挑战与游戏内机制不一致需标注。
 - 入口：`npc/README.md`、`configs/npc/README.md`、`docs/howto/npc-pve.md`。
 

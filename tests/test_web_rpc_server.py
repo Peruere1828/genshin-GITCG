@@ -1242,3 +1242,137 @@ def test_session_check_fields_land_in_files(tmp_path):
         assert "seat_specs" in summary
     finally:
         server.close()
+
+
+# --------------------------------------------------------------------------- #
+# 观察员协议：模型位 / 观察员位 / 双模型 / 每局种子 / 原样转发
+# --------------------------------------------------------------------------- #
+def test_session_seed_sets_per_session_policy_seed():
+    args = argparse.Namespace(
+        policy="heuristic", policy_other=None, strategy="random", seed=1, ai_deck=None
+    )
+    seeds: dict[str, int] = {}
+    seat0, factory = srv.build_policy_from_args(args, session_seeds=seeds)
+    assert seat0.seed == 1
+    seeds["s1"] = 424242
+    seat = factory("s1", 0)
+    assert seat.seed == 424242
+    # 另一会话不受影响，回退到命令行 --seed
+    assert factory("s2", 0).seed == 1
+
+
+def test_http_session_records_observer_seed(captured):
+    state = srv.State(srv.Policy(strategy="greedy", seed=1), session_seeds={})
+    server = _Server(state=state)
+    try:
+        status, out = server.request(
+            "POST", "/session",
+            {"session": "seed", "meta": {"ai_seat": 1, "observer_side": "human", "seed": 123456}},
+        )
+        assert status == 200
+        assert state.session_seeds["seed"] == 123456
+        assert out["meta"]["seed"] == 123456
+    finally:
+        server.close()
+
+
+def test_self_play_uses_policy_other_for_observer_seat():
+    """观察员选择「对面也是模型」时，观察员位用 --policy-other，模型位仍是 --policy。"""
+    args = argparse.Namespace(
+        policy="heuristic", policy_other="legal_random", strategy="random", seed=1, ai_deck=None
+    )
+    seat_specs: dict[tuple[str, int], str] = {}
+    seat0, factory = srv.build_policy_from_args(args, seat_specs=seat_specs)
+    state = srv.State(
+        seat0,
+        policy_factory=factory,
+        seat_specs=seat_specs,
+        base_spec="heuristic",
+        other_spec="legal_random",
+    )
+    specs = state.assign_seat_specs(
+        "obs",
+        {
+            "ai_seat": 1,
+            "human_seat": 0,
+            "observer_side": "model",
+            "ai_self_play": True,
+        },
+    )
+    assert specs == {0: "legal_random"}
+    assert state.seat("obs", 0).policy.spec == "legal_random"  # 观察员位
+    assert state.seat("obs", 1).policy.spec == "heuristic"     # 固定模型位
+
+
+def test_observer_human_does_not_create_second_policy():
+    args = argparse.Namespace(
+        policy="heuristic", policy_other="legal_random", strategy="random", seed=1, ai_deck=None
+    )
+    seat_specs: dict[tuple[str, int], str] = {}
+    seat0, factory = srv.build_policy_from_args(args, seat_specs=seat_specs)
+    state = srv.State(
+        seat0,
+        policy_factory=factory,
+        seat_specs=seat_specs,
+        base_spec="heuristic",
+        other_spec="legal_random",
+    )
+    specs = state.assign_seat_specs(
+        "human", {"ai_seat": 1, "human_seat": 0, "observer_side": "human"}
+    )
+    assert specs == {}
+    assert state.seat("human", 1).policy.spec == "heuristic"
+
+
+def test_notify_state_is_forwarded_verbatim(captured):
+    """端口只转发引擎给的 notification.state；不添加、不改写、不补字段。"""
+    server = _Server(srv.Policy(strategy="greedy", seed=1))
+    sentinel = {
+        "phase": "action",
+        "raw": {"keep": [1, 2, 3], "nested": {"who": 0}},
+        "players": [],
+    }
+    try:
+        status, _ = server.request(
+            "POST", "/notify",
+            {"session": "raw", "who": 0, "seq": 1, "notification": {"state": sentinel}},
+        )
+        assert status == 200
+        _, out = server.request("GET", "/state?session=raw&who=0")
+        assert out["state"] == sentinel
+    finally:
+        server.close()
+
+
+def test_human_decision_is_recorded_in_shared_history(captured):
+    """观察员（人类）的一步也进共享 MatchHistory：历史模型的输入与训练一致。"""
+    state = srv.State(srv.Policy(strategy="greedy", seed=1))
+    server = _Server(state=state)
+    value = _payload(captured["action"])
+    latest = _state(captured["action"])
+    try:
+        status, _ = server.request(
+            "POST", "/notify",
+            {"session": "rec", "who": 0, "seq": 1, "notification": {"state": latest}},
+        )
+        assert status == 200
+        # 用与桥完全相同的方式重建上下文，取任意合法动作的响应作为“人类的选择”
+        built = srv._build_context(0, "action", value, latest, 0)
+        code = next(iter(built.payload_by_low_level_code))
+        choice = srv._response_from_payload(
+            "action", built.payload_by_low_level_code[code]
+        )
+        status, out = server.request(
+            "POST", "/decision",
+            {
+                "session": "rec",
+                "who": 0,
+                "request": {"request": {"$case": "action", "value": value}},
+                "response": {"response": {"$case": "action", "value": choice}},
+                "notification": {"state": latest},
+            },
+        )
+        assert status == 200 and out["ok"] is True
+        assert len(state.history_for("rec")) == 1
+    finally:
+        server.close()

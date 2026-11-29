@@ -7,6 +7,8 @@
 # 本服务的 HTTP POST（见 engine-overlay/overlay/packages/standalone/src/ai-http-io.ts）：
 #   POST /rpc       {"session","who","seq?","request"}  -> RpcResponse
 #   POST /notify    {"session","who","seq","notification"} -> {"applied":bool}
+#   POST /decision  {"session","who","request","response","notification"} -> {"ok"}
+#                   （观察员/人类的一步，只进共享 MatchHistory，不参与模型决策）
 #   POST /session   {"session","meta","resume?"}        -> {"ok","seq_base",...}
 #   POST /game-end  {"session","winner","rounds","aborted?","abort_reason?"} -> 终局关账
 #   POST /game-log  {"session","log"}                   -> 引擎日志归档（含人类决策）
@@ -51,18 +53,26 @@
 # 与声明不一致就 stderr 告警并记进会话（`deck_mismatch` + `seat_specs`，脚本专家
 # 规则是按自家牌组写的，牌组不符会静默变蠢）。
 #
-# 牌组不做选择（D28）：双方牌组在开局前就已确定——AI 座位用 `--ai-deck` /
-# `--policy expert:<slug>` 声明，人类座位由浏览器上报。开局 `/session` 时若 base
-# 策略是 deck-specific 的 `expert:*`，就按**各座位实际牌组**改派 `expert:<slug>`
-# （脚本规则是按自家牌组写的）；`neural:` 等用户显式选的策略绝不被覆盖。
+# 观察员协议（web/README 有完整表）：固定一方是模型（`--policy`），观察员决定
+# 另一方是人类（浏览器 uiIo）还是模型（`--policy-other`），并显式给出双方牌组、
+# 先手与随机种子（引擎 `randomSeed` + 策略采样共用）。`/session` 的 meta 记录
+# `ai_seat/model_seat/observer_seat/observer_side/first_player/seed`。
 #
-# C3 NPC 卡组（D18）：`GET /npc-decks` 给出可当玩家牌组用的 NPC 阵容
-# （角色取自 `configs/npc/`，牌由关卡 lineup 展开）。
+# 牌组不做选择（D28）：双方牌组在开局前就已确定——模型座位用 `--ai-deck` /
+# `--policy expert:<slug>` 声明，观察员座位由浏览器上报。开局 `/session` 时若
+# 当前策略是 deck-specific 的 `expert:*`，就按**各座位实际牌组**改派
+# `expert:<slug>`；`neural:` 等显式策略绝不被覆盖。
+#
+# 共享历史：每个 session 一份 MatchHistory；模型座位在 choose 后记录，人类座位
+# 由浏览器把 request/response/notification 回传 `/decision`。模型输入（含历史
+# 通道）与训练/`envs.match` 同构；端口不改状态、不补上帝视角。
+#
+# C3 NPC 卡组：辅助实验，随时可能移除，不对可用性作要求。
 #
 # 跑：
 #   conda run -n gitcg python web/ai_rpc_server.py --port 8770
 #   conda run -n gitcg python web/ai_rpc_server.py --port 8770 \
-#       --policy "neural:data/checkpoints/curve_dfbcsa_e15_d128_n48000.pt#t=0.2"
+#       --policy "neural:data/checkpoints/r7_gb50_lr2e5_e2_s0.pt#t=0"
 #   conda run -n gitcg python web/ai_rpc_server.py --port 8770 \
 #       --policy expert:superconduct_aggro --ai-deck superconduct_aggro
 # 前端（standalone）里勾选「AI 对手（HTTP 桥）」并填 http://127.0.0.1:8770 即可。
@@ -147,6 +157,27 @@ def _warn(message: str) -> None:
 
 def _now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _parse_seed(value: Any) -> int | None:
+    """校验观察员给的随机种子；非法值忽略（不静默改成别的数）。"""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        seed = int(value)
+    except (TypeError, ValueError):
+        return None
+    if seed < 0 or seed > 0x7FFFFFFF:
+        return None
+    return seed
+
+
+def _seat_index(value: Any) -> int | None:
+    try:
+        seat = int(value)
+    except (TypeError, ValueError):
+        return None
+    return seat if seat in (0, 1) else None
 
 
 def _role_for(session: str, who: int) -> str:
@@ -238,12 +269,14 @@ class RepoPolicy:
         seed: int | None,
         role: str,
         fallback: Policy,
+        history: Any = None,
     ) -> None:
         self.spec = spec
         self.name = spec
         self.seed = 0 if seed is None else int(seed)
         self.role = role
         self._fallback = fallback
+        self._history = history
         self._policy: Any = None
         self._load_error: str | None = None
         self._step_index = 0
@@ -257,11 +290,23 @@ class RepoPolicy:
                 from envs.policy import build_policy
 
                 self._policy = build_policy(self.spec, seed=self.seed, role=self.role)
+                if self._history is not None:
+                    from reps.history import attach_history
+
+                    attach_history(self._policy, self._history)
                 _warn(f"策略已加载：{self.spec!r} (seed={self.seed}, role={self.role})")
             except Exception as exc:  # noqa: BLE001
                 self._load_error = f"{type(exc).__name__}: {exc}"
                 _warn(f"加载策略 {self.spec!r} 失败，全程回退占位策略：{self._load_error}")
         return self._policy
+
+    def set_history(self, history: Any) -> None:
+        """给该座位挂上会话共享的 MatchHistory（模型声明 uses_match_history 时生效）。"""
+        self._history = history
+        if self._policy is not None and history is not None:
+            from reps.history import attach_history
+
+            attach_history(self._policy, history)
 
     def decide(
         self, who: int, method: str, value: dict[str, Any], latest_state: Any = None
@@ -274,7 +319,10 @@ class RepoPolicy:
                 raise RuntimeError(self._load_error or "policy unavailable")
             if latest_state is None:
                 raise RuntimeError("尚未收到任何 notification.state")
-            resp = _repo_decide(policy, who, method, value, latest_state, self._step_index)
+            resp = _repo_decide(
+                policy, who, method, value, latest_state, self._step_index,
+                history=self._history,
+            )
             self._step_index += 1
             return resp
         except Exception as exc:  # noqa: BLE001
@@ -334,15 +382,14 @@ def _flatten_ts_oneofs(descriptor: Any, obj: Any) -> Any:
     return out
 
 
-def _repo_decide(
-    policy: Any,
+def _build_context(
     who: int,
     method: str,
     value: dict[str, Any],
     latest_state: Any,
     step_index: int,
-) -> dict[str, Any]:
-    """用仓库策略跑一次决策：request JSON -> proto -> 决策上下文 -> 响应 JSON。"""
+) -> Any:
+    """RPC JSON + 最近一次 notification.state -> BuiltDecisionContext（不改输入）。"""
     from google.protobuf import json_format
 
     from gitcg.proto import rpc_pb2
@@ -359,7 +406,7 @@ def _repo_decide(
 
     decision_type = _decision_type_map()[method]
     view = _state_snapshot(latest_state)
-    built = build_decision_context(
+    return build_decision_context(
         acting_player=int(who),
         request_type=decision_type,
         request=request,
@@ -368,7 +415,23 @@ def _repo_decide(
         full_state_json=None,
         step_index=int(step_index),
     )
+
+
+def _repo_decide(
+    policy: Any,
+    who: int,
+    method: str,
+    value: dict[str, Any],
+    latest_state: Any,
+    step_index: int,
+    *,
+    history: Any = None,
+) -> dict[str, Any]:
+    """用仓库策略跑一次决策：request JSON -> proto -> 决策上下文 -> 响应 JSON。"""
+    built = _build_context(who, method, value, latest_state, step_index)
     code = int(policy.choose(built))
+    if history is not None:
+        history.record(built, code)
     payload = built.payload_by_low_level_code.get(code)
     if payload is None:
         # 策略选了非法/未映射动作码（含 -1）——交给上层回退。
@@ -575,6 +638,8 @@ class State:
         ai_deck: dict[str, Any] | None = None,
         seat_specs: dict[tuple[str, int], str] | None = None,
         base_spec: str | None = None,
+        other_spec: str | None = None,
+        session_seeds: dict[str, int] | None = None,
     ) -> None:
         self.policy = policy
         self.policy_factory = policy_factory
@@ -584,6 +649,11 @@ class State:
         # 只在 policy_factory 读它时生效（座位一旦建好就不再改）。
         self.seat_specs = seat_specs if seat_specs is not None else {}
         self.base_spec = base_spec
+        # 观察员侧也托管给模型时用（模型 vs 模型观战）；留空＝与 base 同一个模型。
+        self.other_spec = other_spec
+        # 每个会话的随机种子（由 /session 的 meta.seed 写入）：引擎 randomSeed
+        # 与模型采样共用同一个种子，观察员可用它复现整局。
+        self.session_seeds = session_seeds if session_seeds is not None else {}
         self.lock = threading.Lock()
         self.rpc_counts: dict[str, int] = {}
         self.notify_count = 0
@@ -592,6 +662,9 @@ class State:
         self.latest_mutation: Any = None
         self._seats: dict[tuple[str, int], Seat] = {}
         self._sessions: dict[str, dict[str, Any]] = {}
+        # 每个会话一份共享 MatchHistory：模型位与观察员位（人类或第二个模型）
+        # 的决策按发生顺序追加。模型声明 uses_match_history 时由它消费。
+        self._histories: dict[str, Any] = {}
 
     # -- 座位 ------------------------------------------------------------- #
     def _policy_for(self, session: str, who: int) -> Any:
@@ -599,12 +672,32 @@ class State:
             return self.policy_factory(session, who)
         return self.policy  # 直接构造 State(policy) 的旧用法（单测）：座位共用实例
 
+    def history_for(self, session: str) -> Any:
+        """会话共享的 MatchHistory（首次访问时创建）。"""
+        from reps.history import MatchHistory
+
+        with self.lock:
+            history = self._histories.get(session)
+            if history is None:
+                history = MatchHistory()
+                self._histories[session] = history
+            return history
+
     def seat(self, session: str, who: int) -> Seat:
         key = (session, who)
         with self.lock:
             seat = self._seats.get(key)
             if seat is None:
-                seat = Seat(session, who, self._policy_for(session, who))
+                from reps.history import MatchHistory
+
+                history = self._histories.get(session)
+                if history is None:
+                    history = MatchHistory()
+                    self._histories[session] = history
+                policy = self._policy_for(session, who)
+                if hasattr(policy, "set_history"):
+                    policy.set_history(history)
+                seat = Seat(session, who, policy)
                 self._seats[key] = seat
             return seat
 
@@ -665,8 +758,12 @@ class State:
                 self._sessions[session] = info
             if meta:
                 info["meta"].update(meta)
+                seed = _parse_seed(meta.get("seed"))
+                if seed is not None:
+                    self.session_seeds[session] = seed
             if restart:
                 info["runs"] = int(info.get("runs", 1)) + 1
+                self._histories.pop(session, None)
                 for (sess, _who), seat in self._seats.items():
                     if sess != session:
                         continue
@@ -726,6 +823,44 @@ class State:
     def has_session(self, session: str) -> bool:
         with self.lock:
             return session in self._sessions
+
+    def record_human_decision(
+        self,
+        session: str,
+        who: int,
+        request: dict[str, Any],
+        response: dict[str, Any],
+        notification: dict[str, Any],
+    ) -> bool:
+        """把观察员（人类）座位的一次决策追加进共享 MatchHistory。
+
+        浏览器只回传它已经拿到的 RPC request/response 与当时的 notification；
+        桥用与模型完全相同的方式重建上下文并匹配动作码，不参与决策、不改输入。
+        """
+        try:
+            req = (request or {}).get("request") or {}
+            method = req.get("$case")
+            if method not in _METHOD_TO_FIELD:
+                return False
+            latest = (notification or {}).get("state")
+            if latest is None:
+                return False
+            history = self.history_for(session)
+            built = _build_context(
+                int(who), method, req.get("value") or {}, latest, len(history)
+            )
+            target = response.get("response") if isinstance(response, dict) else None
+            payload = target.get("value") if isinstance(target, dict) else None
+            if payload is None:
+                payload = response
+            for code, candidate in built.payload_by_low_level_code.items():
+                if _response_from_payload(method, candidate) == payload:
+                    history.record(built, int(code))
+                    return True
+            return False
+        except Exception as exc:  # noqa: BLE001 - logging must never break a game
+            _warn(f"观察员决策归档失败（{session}/{who}）：{type(exc).__name__}: {exc}")
+            return False
 
     def close_session(
         self,
@@ -799,24 +934,36 @@ class State:
 
     # -- 按座位派生策略 ---------------------------------------------------- #
     def assign_seat_specs(self, session: str, meta: dict[str, Any]) -> dict[int, str]:
-        """开局时按各座位**实际**牌组派生策略 spec（**只在 base 是 `expert:*` 时改派**）。
+        """开局时确定各座位的策略 spec（观察员协议 + 牌组对齐）。
 
-        * 牌组是池内 20 套之一 → 派它自己的脚本 `expert:<slug>`（deck-specific 的
-          规则只认自家牌组，牌组对齐到脚本才是对的）；
-        * 牌组不在池内（NPC 阵容 / 自改牌组）→ 改派 **deck-agnostic
-          的 `heuristic`**：硬套 `expert:<别的牌组>` 会让规则每步找不到自家卡而回退，
-          既慢又难看（决策日志里会刷一屏 fallback）；
-        * base 不是 `expert:*`（`neural:`/`heuristic`/占位等用户显式选的）一律不动。
-        座位已经建好（局中调用）就不改——策略实例是按 (会话, 座位) 一次性建的。
+        * **固定模型位**：`meta.ai_seat` 是模型座位，始终用命令行 `--policy`。
+        * **观察员侧**：`meta.observer_side == "model"`（或旧字段 `ai_self_play`）
+          时，对面座位也由桥托管，用 `--policy-other`；没给就复用 `--policy`。
+          观察员本人对局时对面是浏览器的人类座位，桥不建策略。
+        * **牌组对齐**（仅 `expert:*`）：池内牌组派它自己的脚本；非池内牌组
+          派 deck-agnostic 的 `heuristic`。`neural:` / `heuristic` 等显式策略
+          一律不改。
+        座位已经建好（局中/续局）就不改——策略实例是按 (会话, 座位) 一次性建的。
         """
-        if not self.base_spec or not self.base_spec.startswith("expert:"):
+        if not self.base_spec:
             return {}
+        assigned: dict[int, str] = {}
+        observer_is_model = bool(meta.get("ai_self_play")) or (
+            meta.get("observer_side") == "model"
+        )
+        ai_seat = _seat_index(meta.get("ai_seat"))
+        if observer_is_model and ai_seat is not None and self.other_spec:
+            other_seat = 1 - ai_seat
+            if self.peek_seat(session, other_seat) is None:
+                with self.lock:
+                    self.seat_specs[(session, other_seat)] = self.other_spec
+                assigned[other_seat] = self.other_spec
+
         decks = meta.get("decks")
         if not isinstance(decks, dict):
-            return {}
+            return assigned
         from envs.decks import pool_slug_for_deck
 
-        assigned: dict[int, str] = {}
         for key, deck in decks.items():
             try:
                 who = int(key)
@@ -824,17 +971,20 @@ class State:
                 continue
             if not isinstance(deck, dict) or self.peek_seat(session, who) is not None:
                 continue
+            current = self.seat_specs.get((session, who)) or self.base_spec
+            if not current.startswith("expert:"):
+                continue
             slug = pool_slug_for_deck(deck)
             spec = f"expert:{slug}" if slug else _NON_POOL_DECK_SPEC
-            if spec == self.base_spec:
-                continue  # 与 base 相同，没必要覆盖
+            if spec == current:
+                continue
             with self.lock:
                 self.seat_specs[(session, who)] = spec
             assigned[who] = spec
             if slug is None:
                 _warn(
                     f"会话 {session} 座位 {who} 的牌组不在评测池 20 套里，"
-                    f"已把策略从 {self.base_spec!r} 改派成 {_NON_POOL_DECK_SPEC!r}"
+                    f"已把策略从 {current!r} 改派成 {_NON_POOL_DECK_SPEC!r}"
                     "（deck-specific 脚本只认自家牌组）。"
                 )
         return assigned
@@ -1098,6 +1248,7 @@ def make_handler(state: State, quiet: bool, cors_origin: str | None = None):
                         "endpoints": [
                             "/rpc",
                             "/notify",
+                            "/decision",
                             "/session",
                             "/game-end",
                             "/game-log",
@@ -1157,6 +1308,20 @@ def make_handler(state: State, quiet: bool, cors_origin: str | None = None):
                     self._json({"error": str(e)}, status=400)
                     return
                 self._json(out)
+            elif path == "/decision":
+                try:
+                    if not isinstance(body, dict):
+                        raise ValueError("body must be a JSON object")
+                    ok = state.record_human_decision(
+                        self._session_of(body),
+                        int(body.get("who", 0)),
+                        body.get("request") or {},
+                        body.get("response") or {},
+                        body.get("notification") or {},
+                    )
+                    self._json({"ok": bool(ok)})
+                except Exception as e:  # noqa: BLE001
+                    self._json({"ok": False, "error": str(e)}, status=400)
             elif path == "/game-end":
                 try:
                     if not isinstance(body, dict):
@@ -1280,6 +1445,7 @@ def build_policy_from_args(
     args: argparse.Namespace,
     *,
     seat_specs: dict[tuple[str, int], str] | None = None,
+    session_seeds: dict[str, int] | None = None,
 ) -> tuple[Any, Any]:
     """按命令行参数组装策略：返回 `(seat0 策略, policy_factory)`。
 
@@ -1291,9 +1457,13 @@ def build_policy_from_args(
     """
     from common.seeding import derive_seed
 
+    seeds = session_seeds if session_seeds is not None else {}
+
     def factory(session: str, who: int) -> Any:
         role = _role_for(session, who)
-        base_seed = None if args.seed is None else int(args.seed)
+        # 观察员在 /session 指定了种子就用它；否则退回命令行 --seed。
+        raw_seed = seeds.get(session, args.seed)
+        base_seed = None if raw_seed is None else int(raw_seed)
         seat_seed = None if base_seed is None else derive_seed(base_seed, role)
         placeholder = Policy(strategy=args.strategy, seed=seat_seed)
         spec = None if seat_specs is None else seat_specs.get((session, who))
@@ -1352,6 +1522,14 @@ def main() -> None:
         ),
     )
     ap.add_argument(
+        "--policy-other",
+        default=None,
+        help=(
+            "观察员侧也交给模型时（观战两个模型）该座位用的策略 spec；"
+            "留空则复用 --policy。观察员本人对局时忽略。"
+        ),
+    )
+    ap.add_argument(
         "--ai-deck",
         default=None,
         help="AI 座位应使用的牌组 slug（T3 牌组对齐）；留空则从 --policy expert:<slug> 推断",
@@ -1371,7 +1549,10 @@ def main() -> None:
     args = ap.parse_args()
 
     seat_specs: dict[tuple[str, int], str] = {}
-    seat0_policy, factory = build_policy_from_args(args, seat_specs=seat_specs)
+    session_seeds: dict[str, int] = {}
+    seat0_policy, factory = build_policy_from_args(
+        args, seat_specs=seat_specs, session_seeds=session_seeds
+    )
     ai_deck = resolve_ai_deck(args)
     log = None if args.no_log else DecisionLog(args.log_dir)
     state = State(
@@ -1381,6 +1562,8 @@ def main() -> None:
         ai_deck=ai_deck,
         seat_specs=seat_specs,
         base_spec=args.policy,
+        other_spec=args.policy_other,
+        session_seeds=session_seeds,
     )
     server = ThreadingHTTPServer(
         (args.host, args.port), make_handler(state, args.quiet, args.cors_origin)

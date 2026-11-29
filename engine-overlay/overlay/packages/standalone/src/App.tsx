@@ -88,6 +88,8 @@ interface GameConfig {
   myDeck: Deck;
   otherDeck: Deck;
   humanSeat: 0 | 1;
+  /** 观察员指定的随机种子：引擎 randomSeed + 模型采样共用（同配置可复现） */
+  seed: number;
 }
 
 /** 先手二选：人类 / AI（对面）—— 引擎 seat0 恒为先手；不做随机（D28） */
@@ -97,6 +99,11 @@ function newSessionId(): string {
   return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** 引擎 randomSeed 与模型采样共用的 31-bit 种子。 */
+function randomSeed(): number {
+  return Math.floor(Math.random() * 0x80000000);
 }
 
 if (import.meta.env.DEV) {
@@ -120,6 +127,8 @@ export function App() {
   const [npcError, setNpcError] = createSignal<string | null>(null);
   // 先手二选：人类 / AI（无随机，D28）
   const [firstTurn, setFirstTurn] = createSignal<FirstTurn>("human");
+  // 观察员指定的随机种子（引擎洗牌/骰子 + 模型采样共用）。
+  const [seed, setSeed] = createSignal<number>(randomSeed());
   // WS8/D18 overlay：AI 对手（HTTP 桥）开关与地址。
   // 默认走**同源** `/bridge`（vite 反代到本机 Python 桥）：局域网另一台机器访问
   // 本页面时，`127.0.0.1` 指向的是那台机器；同源相对路径才能落到这个前端所在的
@@ -333,6 +342,7 @@ export function App() {
       return Game.createInitialState({
         decks: seatDecks(cfg),
         data: getData(version()),
+        randomSeed: cfg.seed,
       });
     } catch (e) {
       if (e instanceof Error) {
@@ -355,6 +365,7 @@ export function App() {
       myDeck: npcPick() ?? deckOrEmpty(myDeckCode()),
       otherDeck: deckOrEmpty(otherDeckCode()),
       humanSeat: resolveHumanSeat(),
+      seed: seed(),
     });
     setMode(GameMode.Editor);
   };
@@ -369,6 +380,7 @@ export function App() {
       myDeck: npcPick() ?? deckOrEmpty(myDeckCode()),
       otherDeck: deckOrEmpty(otherDeckCode()),
       humanSeat: resolveHumanSeat(),
+      seed: seed(),
     });
     setMode(GameMode.Standalone);
   };
@@ -389,6 +401,7 @@ export function App() {
       myDeck: mine,
       otherDeck: theirs,
       humanSeat: resolveHumanSeat(),
+      seed: seed(),
     });
     setMode(GameMode.Standalone);
   };
@@ -481,13 +494,44 @@ export function App() {
                   }
                 >
                   <option value="human">
-                    {aiOpponent() ? "人类先手" : "我先手"}
+                    {aiSelfPlay()
+                      ? "观察员侧先手"
+                      : aiOpponent()
+                        ? "人类先手"
+                        : "我先手"}
                   </option>
                   <option value="other">
-                    {aiOpponent() ? "AI 先手" : "对面先手"}
+                    {aiSelfPlay()
+                      ? "模型侧先手"
+                      : aiOpponent()
+                        ? "AI 先手"
+                        : "对面先手"}
                   </option>
                 </select>
                 <span>（引擎 seat0 恒先手；先手必须在开局前选定）</span>
+              </div>
+              <div class="config-panel__deck">
+                <label>随机种子</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="2147483647"
+                  value={seed()}
+                  onInput={(e) => {
+                    const v = Number(e.currentTarget.value);
+                    setSeed(
+                      Number.isFinite(v)
+                        ? Math.max(0, Math.min(0x7fffffff, Math.floor(v)))
+                        : 0,
+                    );
+                  }}
+                />
+                <button type="button" onClick={() => setSeed(randomSeed())}>
+                  随机
+                </button>
+                <span>
+                  （引擎洗牌/骰子与模型采样共用；同牌组 + 先手 + 种子可复现）
+                </span>
               </div>
               <div class="config-panel__deck">
                 <label>游戏版本</label>
@@ -531,7 +575,7 @@ export function App() {
                     checked={aiSelfPlay()}
                     onChange={(e) => setAiSelfPlay(e.currentTarget.checked)}
                   />{" "}
-                  双方 AI 自对弈
+                  观察员侧也用模型（观战）
                 </label>
               </div>
               <div class="config-panel__description">
@@ -542,7 +586,8 @@ export function App() {
                 <Show when={aiOpponent()}>
                   <br />
                   <strong>
-                    AI 对手模式：对面座位由 {aiServerUrl()} 的 Python 服务托管。
+                    AI 对手模式：对面（模型位）由 {aiServerUrl()} 的 Python 服务托管；
+                  观察员侧默认由你操作，勾选「观察员侧也用模型」则两边都交给桥观战。
                   </strong>
                   <Show when={aiDeckSlug()}>
                     <br />
@@ -722,6 +767,7 @@ export function App() {
               myDeck={gameCfg()!.myDeck}
               otherDeck={gameCfg()!.otherDeck}
               humanSeat={gameCfg()!.humanSeat}
+              seed={gameCfg()!.seed}
               version={version()}
               npcCustomData={npcList()?.assets}
               npcLineups={npcLineups()}

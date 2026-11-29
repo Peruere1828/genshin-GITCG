@@ -7,8 +7,8 @@
 
 | 文件 | 内容 |
 |---|---|
-| `session.json` | 开局元数据：引擎版本、`ai_seat`、自对弈开关、两个座位的牌组（definition id） |
-| `decisions.jsonl` | 一行一条记录（`type` 区分）：`decision`（每次 RPC 决策）+ 一行 `game_end` |
+| `session.json` | 开局元数据：引擎版本、`ai_seat/model_seat/observer_seat`、`observer_side`、`first_player`、`seed`、两个座位的牌组（definition id） |
+| `decisions.jsonl` | 一行一条记录（`type` 区分）：`decision`（每次 RPC 决策）+ 一行 `game_end`；人类座位的决策经 `/decision` 进入共享 `MatchHistory`（不重复写 decision 行） |
 | `summary.json` | 关账汇总：胜负、回合数、各座位决策数/回退数、过期通知数、日志目录 |
 | `game_log.json` | 浏览器上传的引擎日志（`serializeGameStateLog`，含人类这边的决策） |
 

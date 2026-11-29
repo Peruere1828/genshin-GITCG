@@ -22,6 +22,9 @@ import {
   GameState,
   GameStateLogEntry,
   GiTcgIoError,
+  Notification,
+  RpcRequest,
+  RpcResponse,
   Version,
   exposeState,
   serializeGameStateLog,
@@ -50,6 +53,8 @@ export interface StandaloneParentProps {
   otherDeck: Deck;
   /** 本窗口托管的座位：先手由配置指定，可能是 0（=先手） */
   humanSeat: 0 | 1;
+  /** 观察员指定的随机种子（引擎 randomSeed + 模型采样共用） */
+  seed: number;
   version: Version;
   /**
    * C3：NPC 自定义数据（`GET /npc-decks` 的 `assets`）。传进来就给棋盘/详情面板换一个
@@ -95,6 +100,49 @@ function observeIo(
     cancelRpc: () => {
       main.cancelRpc?.();
       observer.cancelRpc?.();
+    },
+  };
+}
+
+/**
+ * 观察员（人类）座位的记录包装：决策仍由浏览器引擎/棋盘完成，只是把引擎刚给它的
+ * request/response 与当时的 notification 原样回传给桥，让共享 MatchHistory 也包含
+ * 人类这一步（历史模型的输入与训练时一致）。桥不参与决策、不改输入。
+ */
+function createRecordingIo(
+  io: CancellablePlayerIO,
+  baseUrl: string,
+  session: string,
+  who: 0 | 1,
+): CancellablePlayerIO {
+  let latest: Notification | null = null;
+  return {
+    notify: (notification) => {
+      latest = notification;
+      io.notify(notification);
+    },
+    cancelRpc: () => io.cancelRpc?.(),
+    rpc: async (request: RpcRequest): Promise<RpcResponse> => {
+      const response = await io.rpc(request);
+      if (latest) {
+        // 等桥记录完这一步再放行，保证共享 MatchHistory 的顺序（人类步在模型下一步之前）。
+        try {
+          await fetch(`${baseUrl}/decision`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              session,
+              who,
+              request,
+              response,
+              notification: { state: latest.state },
+            }),
+          });
+        } catch {
+          // 记录失败不影响对局；模型仍按自己的决策继续。
+        }
+      }
+      return response;
     },
   };
 }
@@ -377,8 +425,18 @@ export function StandaloneParent(props: StandaloneParentProps) {
     }
     const meta = {
       version: props.version,
+      // 协议（web/README「观察员协议」）：
+      //   model_seat   = 固定模型位（桥 --policy）
+      //   observer_seat= 观察员位（人类，或 --policy-other 的第二个模型）
+      //   observer_side= human | model
+      //   first_player = observer | model（seat0 恒先手，这里只是显式记录）
       ai_seat: OTHER_WHO,
+      model_seat: OTHER_WHO,
       human_seat: HUMAN_WHO,
+      observer_seat: HUMAN_WHO,
+      observer_side: props.aiSelfPlay ? "model" : "human",
+      first_player: HUMAN_WHO === 0 ? "observer" : "model",
+      seed: props.seed,
       ai_self_play: !!props.aiSelfPlay,
       decks: {
         "0": SEAT_DECKS[0],
@@ -473,6 +531,8 @@ export function StandaloneParent(props: StandaloneParentProps) {
         decks: SEAT_DECKS,
         data: getData(props.version),
         versionBehavior: props.version,
+        // 观察员指定的种子：引擎洗牌/骰子从这里开始，模型采样用同一 session seed。
+        randomSeed: props.seed,
       });
     }
     await setAsyncContext(true);
@@ -514,7 +574,13 @@ export function StandaloneParent(props: StandaloneParentProps) {
         // 决策交给桥，通知同时喂给棋盘，观战时能实时看到 AI 出牌。
         game.players[HUMAN_WHO].io = observeIo(seatIo(HUMAN_WHO), uiIo);
       } else {
-        game.players[HUMAN_WHO].io = uiIo;
+        // 人类观察员：棋盘照常走本地 uiIo；包装层只把这一步回传给桥记录。
+        game.players[HUMAN_WHO].io = createRecordingIo(
+          uiIo,
+          props.aiOpponent,
+          props.sessionId,
+          HUMAN_WHO,
+        );
       }
     } else {
       game.players[OTHER_WHO].io = childIo;
