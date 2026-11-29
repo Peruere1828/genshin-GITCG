@@ -187,6 +187,41 @@ for _label, _lam in (("95", 0.95), ("50", 0.50)):
 
 MODE_RUNS["p1_gae"] = P1_GAE_RUNS
 
+# P2 (2026-11-29): does a *structured* privileged vector (41 dims) improve the
+# critic where the 1,022-dim histogram failed (failures/008: val_value
+# 0.1244 -> 0.1274)? Four critic-only fits on one freshly collected corpus
+# (`data/replays/p2_struct_dvalin`, 2,000 expert games, `--privileged-mode
+# structured`), two arms each:
+#   struct_* = critic sees the 41-dim threat/burst/group vector
+#   pub_*    = same corpus, `--no-privileged` (isolates privileged from corpus)
+# Judged off-node by `scripts.fit_value_calibration` (W1-B: worst band < 5pp in
+# [0.2,0.8], within-matchup AUC >= 0.55) — NOT by val MSE, which is exactly what
+# 008 over-fitted. Only a struct arm that beats pub_* on that gate earns a PG round.
+P2_CRITIC_RUNS = []
+for _seed in (0, 1):
+    P2_CRITIC_RUNS.append({
+        "name": f"p2_critic_struct_s{_seed}", "store": "p2_struct_dvalin.pt",
+        "loss": "ce", "critic_only": True, "privileged_mode": "structured",
+        "init_from": "data/store/tg3_bc_e20_s0.pt", "epochs": 8, "lr": 1e-3,
+        "batch_size": 512, "d_model": 256, "select_metric": "val_value",
+        "save_best": True,
+        "best_out": f"/kaggle/working/checkpoints/p2_critic_struct_s{_seed}.best.pt",
+        "seed": _seed, "run_timeout": 3600,
+    })
+for _seed in (0, 1):
+    P2_CRITIC_RUNS.append({
+        "name": f"p2_critic_pub_s{_seed}", "store": "p2_struct_dvalin.pt",
+        "loss": "ce", "critic_only": True, "no_privileged": True,
+        "init_from": "data/store/tg3_bc_e20_s0.pt", "epochs": 8, "lr": 1e-3,
+        "batch_size": 512, "d_model": 256, "select_metric": "val_value",
+        "save_best": True,
+        "best_out": f"/kaggle/working/checkpoints/p2_critic_pub_s{_seed}.best.pt",
+        "seed": _seed, "run_timeout": 3600,
+    })
+
+MODE_RUNS["p2_critic"] = P2_CRITIC_RUNS
+
+
 SMOKE_RUNS = [
     {"name": "smoke_ce", "store": "smoke.pt", "loss": "ce", "epochs": 2, "d_model": 64, "train_limit": 512},
     {"name": "smoke_pg", "store": "smoke.pt", "loss": "pg", "epochs": 1, "d_model": 64, "train_limit": 512,
@@ -540,7 +575,7 @@ def main(argv: list[str] | None = None) -> int:
         build_smoke_store()
         specs = [{**RUN_DEFAULTS, **spec} for spec in SMOKE_RUNS]
     else:
-        base_runs = MODE_RUNS.get(mode, DEFAULT_RUNS)
+        base_runs = MODE_RUNS.get(mode) or []
         raw = json.loads(args.runs_json) if args.runs_json else base_runs
         specs = [{**RUN_DEFAULTS, **spec} for spec in raw]
 
