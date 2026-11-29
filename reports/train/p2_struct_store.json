@@ -1,9 +1,9 @@
 {
   "kind": "datafirst_bc_store",
-  "generated": "2026-11-29T15:15:14",
+  "generated": "2026-11-29T15:46:33",
   "store_cache": "data/store/p2_struct_dvalin.pt",
   "replay_dirs": [
-    "data/replays/p2_struct_dvalin"
+    "data/replays/p2_struct_dvalin_nh"
   ],
   "games": 2000,
   "skipped_games": 0,
@@ -14,8 +14,8 @@
   "max_seed": null,
   "train_samples": 87874,
   "val_samples": 9590,
-  "has_history": true,
-  "load_seconds": 11.1,
+  "has_history": false,
+  "load_seconds": 8.5,
   "seed_start": 0,
   "val_every": 10,
   "encoder_config": {

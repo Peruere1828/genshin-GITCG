@@ -1,0 +1,107 @@
+{
+  "kind": "value_calibration",
+  "store": "data/store/p2_struct_dvalin.pt",
+  "checkpoint": "data/checkpoints/tg3_bc_e20_s0.pt",
+  "n_fit": 7185,
+  "n_eval": 9000,
+  "calibration": {
+    "a": 5.1710817337036135,
+    "b": 0.0
+  },
+  "before": {
+    "n": 9000.0,
+    "base_rate": 0.7548888921737671,
+    "mean_pred": 0.7097475528717041,
+    "brier": 0.11153524369001389,
+    "brier_constant": 0.18503166735172272,
+    "brier_skill": 0.397209973371753,
+    "ece_decile": 0.04844917748868465,
+    "worst_band_bin_error": 0.10987722873687744,
+    "auc": 0.8907673722027142,
+    "pass_band_error": 0.0
+  },
+  "after": {
+    "n": 9000.0,
+    "base_rate": 0.7548888921737671,
+    "mean_pred": 0.7605001330375671,
+    "brier": 0.11257489770650864,
+    "brier_constant": 0.18503166735172272,
+    "brier_skill": 0.3915911837268513,
+    "ece_decile": 0.036624068091002604,
+    "worst_band_bin_error": 0.09857472777366638,
+    "auc": 0.8806053472065241,
+    "pass_band_error": 0.0
+  },
+  "within_matchup_auc_mean": 0.781929086399468,
+  "within_matchup_auc_min": 0.4387731301508319,
+  "within_matchup_auc_n": 13,
+  "shipped_map": "fitted",
+  "shipped_metrics": {
+    "n": 9000.0,
+    "base_rate": 0.7548888921737671,
+    "mean_pred": 0.7605001330375671,
+    "brier": 0.11257489770650864,
+    "brier_constant": 0.18503166735172272,
+    "brier_skill": 0.3915911837268513,
+    "ece_decile": 0.036624068091002604,
+    "worst_band_bin_error": 0.09857472777366638,
+    "auc": 0.8806053472065241,
+    "pass_band_error": 0.0
+  },
+  "gate": {
+    "map": "fitted",
+    "band_error_ok": false,
+    "within_matchup_auc_ok": true,
+    "pass": false
+  },
+  "engine_lock": {
+    "engine": {
+      "repo": "https://github.com/piovium/genius-invokation",
+      "commit": "6f01d5c1c1cee1791d6b9b3bfff5312208ce0a21",
+      "pybinding_version": "0.21.0"
+    },
+    "overlay": {
+      "source_tag": "v0.21.0",
+      "source_commit": "c94826b4611a19f0057d667f7db3b0f9aaf68c7e",
+      "overlay_tree_sha256": "b24abd17bedeb98cf94ec620f676b60fc6ab42f48082930306c8541c7ba9bdbe",
+      "libgitcg_sha256": "2528401fce965728a6203f05a24bfe277b9ccf4f15f7fe9cb73b238bab6620c4",
+      "libgitcg_bytes": 36632368,
+      "stage_rules_patch": "engine-overlay/patches/stage-rules.patch",
+      "notify_coalesce_patch": "engine-overlay/patches/notify-coalesce.patch",
+      "notify_mode_attr": 2100,
+      "updated": "2026-11-22"
+    },
+    "cards": {
+      "data_version": "v4-latest-CHS@2026-10-07",
+      "pool_note": "跟随最新卡池；升级按大版本显式迁移，不追中间小版本"
+    },
+    "reference": {
+      "rebel_base_rl_commit": "b211b031cbfaa1117a60290b32c102fa166a9517"
+    },
+    "runtime": {
+      "python": "3.12",
+      "platform": "linux",
+      "shuffle": "python_seeded_no_shuffle"
+    }
+  },
+  "runtime": {
+    "python": "3.12.13",
+    "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+    "gitcg_version": "0.21.0",
+    "engine_ref_commit": "6f01d5c1c1cee1791d6b9b3bfff5312208ce0a21",
+    "notify_mode": "full"
+  },
+  "cross_validation": {
+    "folds": 5,
+    "fold_slopes": [
+      5.3267,
+      5.2358,
+      5.1513,
+      5.14,
+      5.0015
+    ],
+    "slope_spread": 0.32518863677978516,
+    "identity_is_better": false,
+    "recommendation": "apply Platt map"
+  }
+}
