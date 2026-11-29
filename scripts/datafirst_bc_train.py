@@ -84,6 +84,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="force a public-only critic even if the store carries privileged state")
     p.add_argument("--privileged-dropout", type=float, default=0.1,
                    help="probability of using the learned null privileged embedding per sample")
+    p.add_argument("--privileged-mode", choices=["histogram", "structured"], default=None,
+                   help="critic-only privileged input: 'histogram' (historical 1,022-dim god's-eye "
+                        "dump) or 'structured' (41-dim threat/burst/group vector, P2). Default: "
+                        "whatever the store pinned; the store width must match the mode.")
     p.add_argument("--history-branch", action="store_true",
                    help="pool the encoder's history token rows separately and add them through a "
                         "zero-initialised projection. Without it the public mean-pool ignores "
@@ -122,13 +126,29 @@ def build_parser() -> argparse.ArgumentParser:
              "between seeds, which buries a 2-3pp effect.",
     )
     p.add_argument("--grad-clip", type=float, default=0.0, help="gradient norm clip (PG rounds use 1.0)")
+    p.add_argument(
+        "--pg-gae-lambda", type=float, default=-1.0,
+        help="GAE(λ) inside the episode for --loss pg (M5/E4); -1 = off (terminal "
+             "return). λ=1 reproduces the historical advantage exactly. Requires "
+             "--batch-games > 0.",
+    )
+    p.add_argument(
+        "--critic-only", action="store_true",
+        help="fit only the value head (policy frozen) on a BC store: the separately "
+             "calibrated critic a GAE round needs (W1-B, PLAYBOOK §7.9)",
+    )
+    p.add_argument(
+        "--freeze-critic", action="store_true",
+        help="during --loss pg do not update the value head (use a separately fitted "
+             "critic so the PG baseline stays calibrated)",
+    )
     p.add_argument("--no-pg-advantage-norm", action="store_true",
                    help="disable per-batch advantage normalisation for --loss pg")
     p.add_argument("--threads", type=int, default=None, help="torch CPU threads")
     p.add_argument("--save-best", action="store_true",
                    help="save the best-validation checkpoint in addition to the last epoch")
-    p.add_argument("--select-metric", choices=["val_ce", "val_acc"], default="val_ce",
-                   help="validation metric for --save-best (lower val_ce / higher val_acc)")
+    p.add_argument("--select-metric", choices=["val_ce", "val_acc", "val_value"], default="val_ce",
+                   help="validation metric for --save-best (lower val_ce/val_value, higher val_acc)")
     p.add_argument("--best-out", default=None,
                    help="best checkpoint path (default: <out>.best.pt)")
     p.add_argument("--init-from", default=None,
@@ -162,6 +182,13 @@ def main(argv: list[str] | None = None) -> int:
     encoder = default_encoder()
     if meta.get("encoder_config"):
         encoder = TokenObservationEncoder.from_dict(meta["encoder_config"])
+    if args.privileged_mode and str(encoder.config.privileged_mode) != args.privileged_mode:
+        # P2: rebuild the encoder in the requested privileged mode. The store must
+        # have been collected with the same mode (its width is checked below), so
+        # this is an explicit opt-in, never a silent conversion.
+        config = asdict(encoder.config)
+        config["privileged_mode"] = args.privileged_mode
+        encoder = TokenObservationEncoder.from_dict(config)
     expected_indices = [int(v) for v in definition_feature_indices()]
     stored_indices = meta.get("definition_indices")
     if stored_indices is not None and [int(v) for v in stored_indices] != expected_indices:
@@ -261,6 +288,20 @@ def main(argv: list[str] | None = None) -> int:
                 "carry privileged state that will be ignored",
                 flush=True,
             )
+    if use_privileged and len(train_full):
+        sample_widths = {
+            int(vec.numel()) for vec in train_full.priv if isinstance(vec, torch.Tensor) and vec.numel()
+        }
+        expected_width = int(encoder.privileged_state_dim)
+        if sample_widths and sample_widths != {expected_width}:
+            # A structured/histogram mix would silently feed the critic the wrong
+            # vector (or crash with a shape error much later). Fail at load time.
+            raise SystemExit(
+                f"store privileged width(s) {sorted(sample_widths)} != encoder "
+                f"privileged_state_dim {expected_width} (encoder privileged_mode="
+                f"{getattr(encoder.config, 'privileged_mode', 'histogram')!r}); "
+                "collect the store with the matching --privileged-mode"
+            )
     if args.arch == "transformer":
         cfg = transformer_config_for_encoder(
             encoder, d_model=args.d_model,
@@ -323,6 +364,9 @@ def main(argv: list[str] | None = None) -> int:
         batch_games=args.batch_games,
         batch_samples_cap=args.batch_samples_cap,
         grad_clip=args.grad_clip,
+        pg_gae_lambda=args.pg_gae_lambda,
+        critic_only=args.critic_only,
+        freeze_critic=args.freeze_critic,
         pg_advantage_norm=not args.no_pg_advantage_norm,
         privileged=bool(use_privileged and getattr(model, "has_privileged", False)),
         privileged_dropout=args.privileged_dropout,

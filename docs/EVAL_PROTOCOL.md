@@ -15,6 +15,13 @@ authority: canonical
 > (`CI_low ≥ −0.02`) needs ~1,400 pairs; 3pp needs 2,000–3,000. See
 > `docs/STATUS.md` §5 and `reports/explore/p0_parity_20261027.md`.
 
+> **2026-11-29 P0 update (evidence audit)**: the paired-Δ gate now uses the
+> **minimum over the naive / opponent-t / cluster-bootstrap** intervals
+> (`--paired-ci conservative`), and D32 is executable:
+> `python -m scripts.certify_deck --deck <deck> --a <set1.json> --b <set2.json>`.
+> Measured SE(Δ) at 1,600 pairs is 1.16–1.24pp, so D32 is only sensitive to ≥4pp
+> effects at that N (§2.3 table); `scripts.verify_cert` replays old verdicts.
+
 > Implementation: `eval/scoreboard.py` (statistics), `scripts/eval_protocol.py`
 > (runner), `tests/test_eval_protocol.py` (engine-free tests).
 > This document is the authority for the protocol; `PLAN.md` §4 and D11/D25/D29/D32
@@ -120,6 +127,33 @@ non-inferiority:  CI_low(Δ) ≥ −δ,   δ = 0.02  (default)
 
 i.e. a one-sided non-inferiority test so seed noise cannot reject a genuinely
 equal-or-better checkpoint. Report `Δ`, its CI, and per-opponent `Δ` as well.
+
+**Which CI gates (2026-11-29 P0).** `paired_difference` returns three lower
+bounds: naive per-pair (`ci_low`), opponent-t (`opponent_cluster_ci_low`) and
+opponent cluster bootstrap (`cluster_boot_ci_low`). Games against the same
+opponent share a matchup, so the naive bound is the most optimistic. The gate
+therefore uses the **minimum of the intervals present** (`--paired-ci
+conservative`, the default); `--paired-ci naive` exists only to reproduce
+pre-2026-11-29 reports. Measured on dvalin `cert_r7_gb50_s10300`: naive +0.0080,
+bootstrap +0.0012, opponent-t −0.0041 — the optimistic bound was the one deciding.
+
+**Power of the certification rule.** With `n = 1,600` pairs the observed SE(Δ) is
+**1.16–1.24pp** (four certifications, `data/eval/cert_*`), independent of the
+effect size. Under the reported two-sided 95% CI, the probability that a true
+effect clears `CI_low > 0` is:
+
+| true Δ | one set (1,600) | D32: both sets (1,600 each) | n/half for 80% D32 |
+|---:|---:|---:|---:|
+| 1pp | 0.13 | 0.02 | 25,600 |
+| 2pp | 0.39 | 0.15 | 6,400 |
+| 3pp | 0.71 | 0.51 | 3,200 |
+| 4pp | 0.92 | 0.85 | 1,600 |
+
+So D32 at 1,600 pairs is only sensitive to **≥4pp** effects; a 2pp improvement is
+certified 15% of the time. `dvalin`'s +3.06/+1.44pp pair is consistent with one
+true ≈2.2pp effect and 0.16 power. Size the run from `pairs_for_power()` before
+spending the CPU hours, and record `paired_power` (emitted automatically) in the
+report. Do not raise N only after a miss — that is certification-as-screening.
 
 ### 2.4 "No single opponent below a floor" (M4)
 

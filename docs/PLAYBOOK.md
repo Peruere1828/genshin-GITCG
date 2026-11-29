@@ -85,6 +85,12 @@ python -m scripts.datafirst_bc_train --store-cache data/store/<deck>.pt \
 
 - `scripts/eval_protocol.py`：固定 20 脚本池、配对种子、双方各半、Wilson + opponent-cluster CI、floor、Elo、exploitability 下界。
 - 认证：≥20 seeds（800 局）只判 ≥6pp；非劣/4–5pp 用 1,400–1,600 局；3pp 需 2,000–3,000 局。
+- **方法选型（2026-11-29 P0）**：改机制时用**同种子 arm-vs-arm** 配对 Δ 当主指标
+  （`scripts.compare_eval_runs a b`），不要用"对专家 Δ"。实测同种子配对 SE 更小
+  （008：400 对 SE 1.54pp → 3,200 对 ≈0.54pp），而 vs-expert 在 1,600 对时 SE≈1.2pp。
+- **认证判定走代码**：`scripts.certify_deck --deck --a <set1> --b <set2>`（D32 两半），
+  CI 默认取 naive/opponent-t/bootstrap 三者的**最小值**；`scripts.verify_cert` 可复算历史报告。
+  1,600 对只对 ≥4pp 有效（EVAL_PROTOCOL §2.3），2pp 效应要 6,400 对/半。
 - 预注册：假设 / 臂 / 主指标 / 样本量 / 停止条件写在实验前；不在同一批种子上选型又报分。
 - **不要用 `val_acc` 做 model selection**；A2 的 val_acc 与引擎胜率可完全反向。
 

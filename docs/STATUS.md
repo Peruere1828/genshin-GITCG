@@ -52,6 +52,17 @@
 | **E4** | TD(λ)/GAE 信用分配试点：electro 求增益 → dvalin → dgeo 非劣 | 唯一可能 >5pp 的机制杠杆 | critic 不过 W1-B → 先单独拟合，不跑 GAE |
 | 大批量 probe | `--batch-games 200–800`（128G 机器，0 采集） | 把批内胜率噪声 7pp→~2pp | store 涨引擎不涨 → 停 |
 
+**在跑（2026-11-29，P0–P2）**
+
+- **P0 已完成（D34）**：paired 门禁改最保守 CI、D32 代码化（`scripts/certify_deck` / `verify_cert`）、
+  按功效定 N。复算结果：dgeo/ungeo/shenhe 三个 STABLE PASS 在 conservative CI 下不变，
+  **dvalin 降为 fail**（+2.2pp 效应、D32 功效 0.16，需 6,400 对/半）。
+- **P1 在跑**：Kaggle kernel `fmyh1828/gitcg-train-arm` v20，mode `p1_gae`，12 臂
+  （`p1_critic_bc` → ctrl/cal/gae95/gae50，seed 0–2）。判据：同种子 arm-vs-arm 配对 Δ
+  （`scripts.compare_eval_runs`），≥3,200 对；`val_ce` 只做 early stop。
+- **P2 代码就绪**：`reps/privileged.py`（41 维结构化特权，critic-only）+
+  `train.collect --privileged-mode structured`；待采集一轮结构化特权语料后开跑。
+
 **已冻结**：搜索（D23/D30）、LLM 辅助（D33）、shared generalist（failures/004）、
 弱 deck 课程（40–80 局/matchup 噪声上优化）、把绝对强度当唯一主指标。
 

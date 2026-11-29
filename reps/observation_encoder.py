@@ -91,6 +91,12 @@ class TokenObservationEncoderConfig:
     max_dice_tokens: int = 8
     include_belief_targets: bool = True
     include_opponent_tag: bool = True
+    # P2 (2026-11-29): critic-only privileged state. "histogram" is the historical
+    # 1,022-dim god's-eye dump (failures/008: it did not generalise); "structured"
+    # is the 41-dim decision-relevant vector from ``reps/privileged.py``. The flag
+    # is part of the encoder config, so a store's width can never be silently
+    # mixed with the other mode.
+    privileged_mode: str = "histogram"
 
 
 @dataclass(frozen=True)
@@ -145,7 +151,12 @@ class TokenObservationEncoder:
         )
         self.option_dim = self.event.option_dim
         self.high_action_dim = high_action_vocab_size()
-        self.privileged_state_dim = self.event.privileged_observation_dim
+        if str(getattr(config, "privileged_mode", "histogram")) == "structured":
+            from .privileged import structured_privileged_dim
+
+            self.privileged_state_dim = int(structured_privileged_dim())
+        else:
+            self.privileged_state_dim = self.event.privileged_observation_dim
         self.belief_histogram_dim = len(config.card_vocabulary)
         self.belief_remaining_deck_histogram_dim = self.belief_histogram_dim
         self.belief_dim = self.belief_histogram_dim + 1
@@ -196,6 +207,7 @@ class TokenObservationEncoder:
                 max_dice_tokens=int(payload.get("max_dice_tokens", 8)),
                 include_belief_targets=bool(payload.get("include_belief_targets", True)),
                 include_opponent_tag=bool(payload.get("include_opponent_tag", False)),
+                privileged_mode=str(payload.get("privileged_mode", "histogram")),
             )
         )
 
@@ -378,7 +390,14 @@ class TokenObservationEncoder:
             if 0 <= int(high_code) < len(high_mask):
                 high_mask[int(high_code)] = True
         if include_training_targets:
-            privileged_state = self.event.encode_privileged_state(context.full_state)
+            if str(getattr(self.config, "privileged_mode", "histogram")) == "structured":
+                from .privileged import structured_privileged_state
+
+                privileged_state = structured_privileged_state(
+                    context.full_state, acting_player=acting_player
+                )
+            else:
+                privileged_state = self.event.encode_privileged_state(context.full_state)
             belief_target = self.encode_belief_target(context.full_state, acting_player=acting_player)
         else:
             privileged_state = tuple(0.0 for _ in range(self.privileged_state_dim))

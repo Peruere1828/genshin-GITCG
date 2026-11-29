@@ -394,19 +394,63 @@ def paired_difference(
     }
 
 
+# Which stored lower bound a paired-Δ gate may use. The naive per-pair CI treats
+# all pairs as independent; games against the same opponent share a matchup and
+# are correlated, so the clustered forms are the honest ones (EVAL_PROTOCOL §2.3).
+PAIRED_CI_KEYS = {
+    "naive": "ci_low",
+    "opponent_t": "opponent_cluster_ci_low",
+    "cluster_boot": "cluster_boot_ci_low",
+}
+
+
+def paired_ci_low(paired: Mapping[str, Any], ci: str = "conservative") -> tuple[float, str]:
+    """Lower bound of the paired Δ under ``ci``, plus the key that produced it.
+
+    ``conservative`` (the gate default) takes the **minimum** over every interval
+    that is present, so a checkpoint is never accepted on the most optimistic
+    estimator alone. Measured on the dvalin certification
+    (`reports/explore/cert_r7_gb50_s10300.json`): naive +0.0080, cluster
+    bootstrap +0.0012, opponent-t −0.0041 — the naive bound is what used to decide.
+    """
+    if ci == "conservative":
+        present = [
+            (float(paired[key]), name)
+            for name, key in PAIRED_CI_KEYS.items()
+            if key in paired
+        ]
+        if not present:
+            raise KeyError("paired difference has no CI fields")
+        return min(present)
+    try:
+        key = PAIRED_CI_KEYS[ci]
+    except KeyError:
+        raise ValueError(f"unknown paired ci: {ci!r}") from None
+    return float(paired.get(key, -1.0)), ci
+
+
 def noninferiority_gate(
-    paired: Mapping[str, Any], *, tolerance: float = 0.02
+    paired: Mapping[str, Any], *, tolerance: float = 0.02, ci: str = "conservative"
 ) -> dict[str, Any]:
     """Training merge gate: new checkpoint must not regress beyond ``tolerance``.
 
     Accept when the paired 95% CI lower bound of ``new - incumbent`` is above
     ``-tolerance`` (a one-sided non-inferiority test); this avoids rejecting a
     good checkpoint because of seed noise (PLAN.md WS5 merge gate).
+
+    ``ci`` selects the estimator; the default is the conservative minimum over the
+    naive, opponent-t and opponent-cluster-bootstrap bounds. Pass ``ci="naive"``
+    only to reproduce pre-2026-11-29 reports.
     """
-    low = float(paired.get("ci_low", -1.0))
+    low, used = paired_ci_low(paired, ci)
     return {
         "tolerance": tolerance,
+        "ci": ci,
+        "ci_used": used,
         "ci_low": low,
+        "ci_low_naive": paired.get("ci_low"),
+        "ci_low_opponent_t": paired.get("opponent_cluster_ci_low"),
+        "ci_low_cluster_boot": paired.get("cluster_boot_ci_low"),
         "accept": low >= -tolerance,
     }
 
@@ -652,6 +696,119 @@ def _z_for(confidence: float) -> float:
     return 0.5 * (lo + hi)
 
 
+def _cdf(x: float) -> float:
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def paired_power(
+    delta: float,
+    se: float,
+    *,
+    rule: str = "both_halves",
+    z_alpha: float = Z95,
+) -> float:
+    """Probability that a paired-Δ certification rule fires, normal approximation.
+
+    ``rule="single"`` is one certification set: pass iff ``CI_low(Δ) > 0``.
+    ``rule="both_halves"`` is D32: two disjoint sets must *both* pass (independent
+    draws, so the powers multiply). ``se`` is the standard error of one set's Δ.
+
+    Why this matters (measured, `data/eval/cert_*`): ``se ≈ 0.0119`` at 1,600
+    pairs, so a true 2pp effect passes one set 51% of the time and **both sets
+    only 26%** — the D32 rule as written is insensitive to the 2-3pp effects the
+    ladder is chasing. Use this to size N before spending the CPU hours.
+    """
+    if se <= 0:
+        return 1.0 if delta > 0 else 0.0
+    power_single = 1.0 - _cdf((z_alpha * se - delta) / se)
+    if rule == "single":
+        return power_single
+    if rule == "both_halves":
+        return power_single * power_single
+    raise ValueError(f"unknown rule: {rule!r}")
+
+
+def pairs_for_power(
+    delta: float,
+    *,
+    se_at: float = 0.0119,
+    n_at: int = 1600,
+    rule: str = "both_halves",
+    target: float = 0.80,
+    max_pairs: int = 51200,
+) -> int | None:
+    """Smallest paired count reaching ``target`` power, holding ``se²·n`` fixed.
+
+    ``se_at``/``n_at`` anchor the variance observed on real certifications (1,600
+    pairs → SE 1.19pp); the SE then scales as ``1/sqrt(n)``.
+    """
+    n = n_at
+    while n <= max_pairs:
+        se = se_at * math.sqrt(n_at / n)
+        if paired_power(delta, se, rule=rule) >= target:
+            return n
+        n *= 2
+    return None
+
+
+def d32_verdict(
+    halves: Sequence[Mapping[str, Any]],
+    *,
+    ci: str = "conservative",
+    margin: float = 0.0,
+) -> dict[str, Any]:
+    """D32 certification rule as code: two disjoint seed sets must both clear.
+
+    D32 ("PASS = 两套互不相交种子各 1,600 配对局，两套都 `CI_low(Δ)>0` 且两个
+    半边点估计都 >0") used to exist only as prose in `PLAN.md`/`STATUS.md`, so the
+    verdict was read off whichever CI the report happened to print — the naive
+    per-pair one. This makes the rule executable and the estimator explicit.
+
+    ``halves`` are ``paired_difference`` dicts, one per certification seed set.
+    Power is the product of the per-half detection probabilities (independent sets
+    by construction), i.e. how likely this design was to certify the effect it saw.
+    """
+    if not halves:
+        raise ValueError("d32_verdict needs at least one certification half")
+    rows = []
+    for index, half in enumerate(halves):
+        low, used = paired_ci_low(half, ci)
+        delta = float(half.get("delta", 0.0))
+        rows.append(
+            {
+                "half": index,
+                "n_pairs": int(half.get("n_pairs", 0)),
+                "delta": delta,
+                "se": float(half.get("se", 0.0)),
+                "ci_used": used,
+                "ci_low": low,
+                "point_positive": delta > 0.0,
+                "ci_positive": low > margin,
+            }
+        )
+    passing = [row for row in rows if row["point_positive"] and row["ci_positive"]]
+    power = 1.0
+    for row in rows:
+        power *= paired_power(row["delta"], row["se"], rule="single") if row["se"] > 0 else float(
+            row["delta"] > 0
+        )
+    if len(passing) == len(rows):
+        status = "stable_pass"
+    elif len(passing) == len(rows) - 1:
+        status = "provisional"
+    else:
+        status = "fail"
+    return {
+        "ci": ci,
+        "margin": margin,
+        "halves": rows,
+        "halves_passing": len(passing),
+        "status": status,
+        "power": power,
+        "n_pairs_total": sum(row["n_pairs"] for row in rows),
+    }
+
+
 def detection_sample_size(
     delta: float, *, z_alpha: float = Z95, power: float = 0.80, p: float = 0.5
 ) -> int:
@@ -664,12 +821,17 @@ __all__ = [
     "MatchOutcome",
     "Z95",
     "ELO_SCALE",
+    "PAIRED_CI_KEYS",
     "t95",
     "cluster_bootstrap_ci",
     "valid_outcomes",
     "summarize",
     "evaluate_gates",
     "paired_difference",
+    "paired_ci_low",
+    "paired_power",
+    "pairs_for_power",
+    "d32_verdict",
     "noninferiority_gate",
     "merge_gate",
     "win_probability",

@@ -513,6 +513,76 @@ def game_batches(
         yield batch
 
 
+def game_blocks(store: Store, index: Sequence[int]) -> list[tuple[int, int]]:
+    """Positions in ``index`` that belong to one game, as ``[start, end)``.
+
+    ``game_batches`` appends whole games in order, so a batch is a concatenation of
+    contiguous game runs. The blocks give the reverse recursion in
+    :func:`gae_advantages` its segment boundaries (a game end is where the episode
+    return replaces the bootstrap).
+    """
+    keys = getattr(store, "keys", None)
+    if not keys or len(keys) != len(store):
+        raise ValueError("GAE needs per-sample game keys (Store.keys)")
+    blocks: list[tuple[int, int]] = []
+    start = 0
+    previous = None
+    for position, sample in enumerate(index):
+        key = tuple(keys[sample][:3])
+        if previous is not None and key != previous:
+            blocks.append((start, position))
+            start = position
+        previous = key
+    blocks.append((start, len(index)))
+    return blocks
+
+
+def gae_advantages(
+    store: Store,
+    index: Sequence[int],
+    values: torch.Tensor,
+    returns: torch.Tensor,
+    lam: float,
+) -> torch.Tensor:
+    """GAE(λ) over each game's decision sequence, with the episode return as terminal reward.
+
+    In this game the reward is 0 until the game ends and then equals the episode
+    score, so for a segment of values ``V_1..V_T`` and return ``G``::
+
+        δ_t = V_{t+1} − V_t      (t < T)        δ_T = G − V_T
+        A_t = Σ_{k≥t} λ^{k−t} δ_k                (λ = 1 ⇒ A_t = G − V_t)
+
+    ``λ = 1`` is the historical Monte-Carlo advantage, so the new mechanism is a
+    strict interpolation, not a different objective. ``values``/``returns`` are
+    ``(B,)`` in the order of ``index``; ``values`` is detached inside.
+
+    Vectorised per segment via ``A_t = λ^{−t} · Σ_{k≥t} λ^k δ_k`` (the training γ is
+    1, so the exponent stays in a safe range: λ^{−43} ≈ 9 at λ = 0.95).
+    """
+    if values.dim() != 1 or values.shape[0] != len(index):
+        raise ValueError("values must be (len(index),)")
+    v = values.detach()
+    out = torch.zeros_like(v)
+    for start, end in game_blocks(store, index):
+        seg_v = v[start:end]
+        seg_r = returns[start:end].detach()
+        length = end - start
+        delta = torch.empty_like(seg_v)
+        if length > 1:
+            delta[:-1] = seg_v[1:] - seg_v[:-1]
+        delta[-1] = seg_r[-1] - seg_v[-1]
+        if lam <= 0.0:
+            out[start:end] = delta
+            continue
+        weights = torch.pow(
+            torch.as_tensor(float(lam), dtype=seg_v.dtype, device=seg_v.device),
+            torch.arange(length, dtype=seg_v.dtype, device=seg_v.device),
+        )
+        tail = torch.flip(torch.cumsum(torch.flip(delta * weights, [0]), 0), [0])
+        out[start:end] = tail / weights
+    return out
+
+
 def run_batch(model, store, index, device, value_coef,
               config=None, privileged=None, anchor=None):
     tokens, token_mask, options, option_mask, teacher, values = _collate(store, index, device)
@@ -535,7 +605,14 @@ def run_batch(model, store, index, device, value_coef,
         # Online RL: ``teacher`` is the action the *sampling* policy took.
         logp = F.log_softmax(logits, dim=-1)
         chosen = logp.gather(1, teacher.unsqueeze(1)).squeeze(1)
-        adv = values - value.detach()          # terminal return minus baseline
+        gae_lambda = float(getattr(config, "pg_gae_lambda", -1.0) or -1.0)
+        if gae_lambda >= 0.0:
+            # M5/E4: bootstrap inside the episode instead of using the terminal
+            # return for every decision (λ=1 reproduces ``G − V`` exactly).
+            adv = gae_advantages(store, index, value, values, gae_lambda)
+            extra["gae_lambda"] = gae_lambda
+        else:
+            adv = values - value.detach()          # terminal return minus baseline
         # Normalise only when there is real spread: a batch drawn from a handful of
         # games often has a ~0 std, and dividing by it produced NaN/huge gradients
         # on the first round (2026-10-20). Clamp as a second safety net.
@@ -554,6 +631,11 @@ def run_batch(model, store, index, device, value_coef,
     else:
         raise ValueError(f"unknown loss kind: {loss_kind!r}")
     mse = _value_loss(value, values, config, model)
+    if getattr(config, "critic_only", False):
+        # Fit the value head by itself (BC corpus, policy frozen): the calibrated
+        # critic GAE needs. The policy loss is still computed above for logging so
+        # the report shows the actor is untouched, but it contributes no gradient.
+        policy_loss = policy_loss.detach()
     if anchor is not None and getattr(config, "pg_anchor_kl", 0.0):
         # Trust region around the warm-started policy: KL(pi || pi_anchor) over the
         # *legal* options only. Both log-softmaxes are masked the same way, because
@@ -568,7 +650,13 @@ def run_batch(model, store, index, device, value_coef,
         kl = (logp_student.exp() * (logp_student - logp_anchor)).sum(dim=-1).mean()
         policy_loss = policy_loss + float(config.pg_anchor_kl) * kl
         extra["kl"] = float(kl.item())
-    loss = policy_loss + value_coef * mse
+    if getattr(config, "freeze_critic", False) and loss_kind == "pg":
+        # The critic was fitted separately (see ``--critic-only``); PG must not
+        # keep training it, or the baseline drifts off calibration again (W1-B:
+        # BC 3.3pp band -> 13.1pp after one PG round).
+        loss = policy_loss + value_coef * mse.detach()
+    else:
+        loss = policy_loss + value_coef * mse
     with torch.no_grad():
         acc = (logits.argmax(dim=-1) == teacher).float().mean()
     return loss, {"ce": float(policy_loss.item()), "value": float(mse.item()),
@@ -646,6 +734,17 @@ class Config:
     batch_games: int = 0
     batch_samples_cap: int = 8192
     grad_clip: float = 0.0     # 0 = off; PG rounds use 1.0
+    # --- M5/E4: credit assignment ---------------------------------------------
+    # ``-1`` = off (advantage is the terminal return minus V, the historical D31
+    # update). ``0..1`` = GAE(λ) inside the episode, where λ=1 reproduces the
+    # historical advantage exactly and λ<1 trades bias for variance. Requires
+    # whole-game batches (``batch_games > 0``) because it needs game boundaries.
+    pg_gae_lambda: float = -1.0
+    # Fit only the value head (policy frozen). Run this on a BC store to obtain a
+    # calibrated critic before a GAE round (W1-B gate in ``docs/PLAYBOOK.md`` §7.9).
+    critic_only: bool = False
+    # Do not update the value head during PG (use the separately fitted critic).
+    freeze_critic: bool = False
     # --- D30 privileged critic -------------------------------------------------
     # ``privileged`` trains the value head on the god's-eye state (never the
     # actor: logits stay a function of the public observation alone). The flag is
@@ -688,6 +787,23 @@ def train(
             flush=True,
         )
     anchor = None
+    if getattr(config, "pg_gae_lambda", -1.0) is not None and float(config.pg_gae_lambda) >= 0.0:
+        if config.loss != "pg":
+            raise ValueError("pg_gae_lambda is only defined for --loss pg")
+        if not getattr(config, "batch_games", 0):
+            raise ValueError(
+                "pg_gae_lambda needs whole-game batches (--batch-games > 0): the "
+                "bootstrap segment boundaries come from the game keys"
+            )
+        print(
+            f"[train] GAE(λ={float(config.pg_gae_lambda)}) credit assignment "
+            f"(λ=1 ≡ the historical terminal-return advantage)",
+            flush=True,
+        )
+    if getattr(config, "critic_only", False):
+        print("[train] critic-only fit: policy parameters are frozen", flush=True)
+    if getattr(config, "freeze_critic", False) and config.loss == "pg":
+        print("[train] PG with a frozen critic (separately fitted baseline)", flush=True)
     if getattr(config, "pg_anchor_kl", 0.0):
         if config.loss != "pg":
             raise ValueError("pg_anchor_kl is only defined for --loss pg")
@@ -758,7 +874,7 @@ def train(
                     row[f"val_{extra}"] = round(float(v[extra]), 5)
             metric = row.get(config.select_metric)
             if metric is not None:
-                lower_is_better = config.select_metric == "val_ce"
+                lower_is_better = config.select_metric in ("val_ce", "val_value")
                 improved = best_score is None or (
                     float(metric) < best_score if lower_is_better else float(metric) > best_score
                 )

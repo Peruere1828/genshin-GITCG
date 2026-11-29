@@ -127,6 +127,66 @@ MODE_RUNS = {
     "gb50": GB50_RUNS,
 }
 
+# P1 (2026-11-29): the M5/E4 credit-assignment ladder, run on the GPU node because
+# it is 12 training runs over one store -- no games are played here.
+#
+# Hypothesis: the terminal-return advantage (every decision sees `G − V`, with V
+# trained in the same batch) is the binding limit of the D31 recipe. Two changes,
+# tested separately so neither can hide the other:
+#   * `cal_*`  = value head re-fitted alone on the BC corpus (`--critic-only`),
+#                then frozen during PG (`--freeze-critic`). Isolates "calibrated
+#                baseline" from "GAE" (W1-B: BC 3.3pp band -> 13.1pp after PG).
+#   * `gae*_*` = the same frozen critic + GAE(λ) inside the episode; λ=1 is the
+#                historical advantage exactly, so 0.95/0.50 are strict interpolations.
+# `ctrl_*` is the unmodified D31 arm: three seeds, because a 1-2 epoch PG round
+# moves ±10pp between seeds (failures/010) and the whole point is to compare arms
+# on *identical* seeds, not against the expert.
+#
+# Judged off-node: pull the checkpoints, then
+#   scripts.compare_eval_runs <ctrl_s0> <gae95_s0>   (same seeds = arm-vs-arm)
+# and only an arm whose paired CI_low > 0 over 3,200 pairs is a mechanism result.
+# Runs execute in list order because this grid must run with workers=1 (the critic
+# has to exist before the PG arms start).
+P1_GAE_RUNS = [
+    {
+        "name": "p1_critic_bc", "store": "dvalin_bonk.pt", "loss": "ce",
+        "critic_only": True, "init_from": "data/store/tg3_bc_e20_s0.pt",
+        "epochs": 8, "lr": 1e-3, "batch_size": 512, "d_model": 256,
+        "select_metric": "val_value", "save_best": True,
+        "best_out": "/kaggle/working/checkpoints/p1_critic.best.pt",
+        "seed": 0, "run_timeout": 3600,
+    },
+]
+for _seed in (0, 1, 2):
+    P1_GAE_RUNS.append({
+        "name": f"p1_ctrl_s{_seed}", "store": "r6_dvalin_sp2000.pt", "loss": "pg",
+        "init_from": "data/store/tg3_bc_e20_s0.pt", "epochs": 2, "lr": 2e-5,
+        "batch_size": 256, "batch_games": 50, "batch_samples_cap": 8192,
+        "pg_entropy": 0.01, "pg_anchor_kl": 0.2, "grad_clip": 1.0, "d_model": 256,
+        "no_privileged": True, "seed": _seed, "run_timeout": 5400,
+    })
+for _seed in (0, 1, 2):
+    P1_GAE_RUNS.append({
+        "name": f"p1_cal_s{_seed}", "store": "r6_dvalin_sp2000.pt", "loss": "pg",
+        "init_from": "/kaggle/working/checkpoints/p1_critic.best.pt", "epochs": 2,
+        "lr": 2e-5, "batch_size": 256, "batch_games": 50, "batch_samples_cap": 8192,
+        "pg_entropy": 0.01, "pg_anchor_kl": 0.2, "grad_clip": 1.0, "d_model": 256,
+        "no_privileged": True, "freeze_critic": True, "seed": _seed, "run_timeout": 5400,
+    })
+for _label, _lam in (("95", 0.95), ("50", 0.50)):
+    for _seed in ((0, 1, 2) if _label == "95" else (0, 1)):
+        P1_GAE_RUNS.append({
+            "name": f"p1_gae{_label}_s{_seed}",
+            "store": "r6_dvalin_sp2000.pt", "loss": "pg",
+            "init_from": "/kaggle/working/checkpoints/p1_critic.best.pt", "epochs": 2,
+            "lr": 2e-5, "batch_size": 256, "batch_games": 50, "batch_samples_cap": 8192,
+            "pg_entropy": 0.01, "pg_anchor_kl": 0.2, "grad_clip": 1.0, "d_model": 256,
+            "no_privileged": True, "freeze_critic": True, "pg_gae_lambda": float(_lam),
+            "seed": _seed, "run_timeout": 5400,
+        })
+
+MODE_RUNS["p1_gae"] = P1_GAE_RUNS
+
 SMOKE_RUNS = [
     {"name": "smoke_ce", "store": "smoke.pt", "loss": "ce", "epochs": 2, "d_model": 64, "train_limit": 512},
     {"name": "smoke_pg", "store": "smoke.pt", "loss": "pg", "epochs": 1, "d_model": 64, "train_limit": 512,

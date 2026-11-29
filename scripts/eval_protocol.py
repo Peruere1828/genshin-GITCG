@@ -60,6 +60,7 @@ from eval.scoreboard import (
     merge_gate,
     noninferiority_gate,
     paired_difference,
+    paired_power,
     sample_size_table,
     summarize,
 )
@@ -387,6 +388,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--floor", type=float, default=0.45, help="per-opponent floor (M4)")
     parser.add_argument("--pooled-threshold", type=float, default=0.50, help="M2/M4 pooled bar")
     parser.add_argument("--strict-ci", action="store_true", help="require cluster CI to clear the bar")
+    parser.add_argument(
+        "--paired-ci", choices=["conservative", "naive", "opponent_t", "cluster_boot"],
+        default="conservative",
+        help="which paired-Δ lower bound gates non-inferiority (default: the minimum over "
+             "the naive, opponent-t and cluster-bootstrap bounds; 'naive' reproduces "
+             "pre-2026-11-29 reports)",
+    )
     parser.add_argument("--anchors", default=None, help="path to an arena summary with an 'elo' block")
     parser.add_argument("--tag", default="eval_protocol")
     parser.add_argument("--smoke", action="store_true", help="2 opponents x 2 seeds x 2 sides")
@@ -426,10 +434,14 @@ def _print_report(report: dict[str, Any]) -> None:
     paired = report.get("paired_vs_baseline")
     if paired:
         merge = report.get("merge_gate") or {}
+        power = report.get("paired_power") or {}
         print(f"[eval] paired vs baseline: delta={paired['delta']:+.3f} "
-              f"95%=[{paired['ci_low']:+.3f},{paired['ci_high']:+.3f}] "
+              f"naive95=[{paired['ci_low']:+.3f},{paired['ci_high']:+.3f}] "
               f"n={paired['n_pairs']} noninferior={merge.get('noninferior')} "
               f"clean={merge.get('clean')} merge_accept={merge.get('accept')}")
+        print(f"[eval] paired CI used={merge.get('ci')} ({merge.get('ci_used')}) "
+              f"low={merge.get('ci_low'):+.3f} | cluster_boot_low={paired['cluster_boot_ci_low']:+.3f} "
+              f"| power(1set)={power.get('single', 0):.2f} power(D32 both)={power.get('both_halves', 0):.2f}")
 
 
 def _print_sample_sizes() -> None:
@@ -443,6 +455,17 @@ def _print_sample_sizes() -> None:
 
     for delta in (0.10, 0.075, 0.05, 0.03, 0.02, 0.01):
         print(f"  delta {delta:>5.3f} -> {detection_sample_size(delta):>7} games/arm")
+
+    from eval.scoreboard import pairs_for_power
+    from eval.scoreboard import paired_power
+
+    print("\nD32 paired certification (two disjoint sets, both CI_low>0), "
+          "SE anchored at 1.19pp @1,600 pairs:")
+    for delta in (0.01, 0.02, 0.03, 0.04, 0.05):
+        needed = pairs_for_power(delta)
+        now = paired_power(delta, 0.0119, rule="both_halves")
+        print(f"  delta {delta:>5.3f} -> power@1,600/half {now:4.2f} | "
+              f"pairs/half for 0.80: {needed if needed else '>51200'}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -563,9 +586,18 @@ def main(argv: list[str] | None = None) -> int:
             expert_per_opponent=expert_summary.get("per_opponent"),
         )
         report["noninferiority"] = (
-            noninferiority_gate(paired, tolerance=0.02) if paired else None
+            noninferiority_gate(paired, tolerance=0.02, ci=args.paired_ci) if paired else None
         )
         report["merge_gate"] = merge_gate(paired, report["gates"], tolerance=0.02)
+        if paired:
+            # D32 is "both halves must pass"; report the power this run had, so a
+            # 2pp claim at 1,600 pairs is visibly a coin flip rather than a result.
+            report["paired_power"] = {
+                "single": paired_power(paired["delta"], paired["se"], rule="single"),
+                "both_halves": paired_power(paired["delta"], paired["se"], rule="both_halves"),
+                "se": paired["se"],
+                "n_pairs": paired["n_pairs"],
+            }
 
     _print_report(report)
 

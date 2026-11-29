@@ -70,6 +70,10 @@ class CollectTask:
     compact_dtype: str = "float16"
     include_privileged_state: bool = True
     include_history: bool = True
+    # Critic-only privileged encoding (P2, 2026-11-29): "histogram" (historical
+    # god's-eye dump) or "structured" (41-dim threat/burst vector). Part of the
+    # dataset identity: a structured store has a different privileged width.
+    privileged_mode: str = "histogram"
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -83,6 +87,7 @@ class CollectTask:
             "compact_dtype": self.compact_dtype,
             "include_privileged_state": bool(self.include_privileged_state),
             "include_history": bool(self.include_history),
+            "privileged_mode": self.privileged_mode,
         }
 
     @classmethod
@@ -98,15 +103,24 @@ class CollectTask:
             compact_dtype=payload.get("compact_dtype", "float16"),
             include_privileged_state=bool(payload.get("include_privileged_state", True)),
             include_history=bool(payload.get("include_history", True)),
+            privileged_mode=str(payload.get("privileged_mode", "histogram")),
         )
 
 
-@lru_cache(maxsize=1)
-def _worker_encoder():
+@lru_cache(maxsize=4)
+def _worker_encoder(privileged_mode: str = "histogram"):
     """Encoder cached per process (worker reuse across tasks)."""
-    from envs.observation import default_encoder
+    from dataclasses import asdict
 
-    return default_encoder()
+    from envs.observation import default_encoder
+    from reps.observation_encoder import TokenObservationEncoder
+
+    base = default_encoder()
+    if privileged_mode == "histogram":
+        return base
+    config = asdict(base.config)
+    config["privileged_mode"] = privileged_mode
+    return TokenObservationEncoder.from_dict(config)
 
 
 def _payload_for(task: CollectTask, sample: Any) -> dict[str, Any]:
@@ -132,7 +146,7 @@ def run_collect_task(task: CollectTask) -> dict[str, Any]:
             task.deck,
             task.opponent,
             [task.seed],
-            encoder=_worker_encoder(),
+            encoder=_worker_encoder(task.privileged_mode),
             teacher_spec=task.teacher_spec,
             opponent_spec=task.opponent_spec,
             include_history=task.include_history,
@@ -167,6 +181,7 @@ class CollectSpec:
     # fingerprint: a history-bearing dataset must never be resumed as if it were
     # historyless (or vice versa).
     include_history: bool = True
+    privileged_mode: str = "histogram"
 
     def tasks(self) -> list[CollectTask]:
         tasks: list[CollectTask] = []
@@ -185,6 +200,7 @@ class CollectSpec:
                         compact_dtype=self.compact_dtype,
                         include_privileged_state=self.include_privileged_state,
                         include_history=self.include_history,
+                        privileged_mode=self.privileged_mode,
                     )
                 )
                 index += 1
@@ -199,6 +215,10 @@ class CollectSpec:
         # toggles it is still the same dataset (avoid a spurious resume refusal).
         if self.format == "compact":
             block["include_privileged_state"] = bool(self.include_privileged_state)
+        # Only a non-default mode joins the fingerprint, so every existing replay
+        # dir keeps its exact historical fingerprint and still resumes.
+        if self.privileged_mode != "histogram":
+            block["privileged_mode"] = self.privileged_mode
         return block
 
     def fingerprint(self) -> str:
@@ -213,6 +233,14 @@ class CollectSpec:
                 "opponent_spec": self.opponent_spec,
                 "encoder": default_encoder().to_dict(),
                 "include_history": bool(self.include_history),
+                # Only a non-default mode joins the fingerprint (like the payload
+                # block below): historical replay dirs keep their exact hash and
+                # still resume, while a structured run can never resume into one.
+                **(
+                    {}
+                    if self.privileged_mode == "histogram"
+                    else {"privileged_mode": self.privileged_mode}
+                ),
                 # Only the compact format adds the payload block, so a default
                 # jsonl spec keeps the *exact* pre-A6 fingerprint and existing
                 # replay dirs still resume (A6 is additive; PLAN discipline).
@@ -445,6 +473,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="encode observations without the match-history channel (legacy datasets)",
     )
+    parser.add_argument(
+        "--privileged-mode", choices=("histogram", "structured"), default="histogram",
+        help="critic-only privileged encoding: 'structured' is the 41-dim P2 vector "
+             "(reps/privileged.py) instead of the historical god's-eye histogram",
+    )
     return parser
 
 
@@ -467,6 +500,7 @@ def main(argv: list[str] | None = None) -> int:
         compact_dtype=args.compact_dtype,
         include_privileged_state=not args.no_privileged_state,
         include_history=not args.no_history,
+        privileged_mode=args.privileged_mode,
     )
     summary = collect(
         spec,
