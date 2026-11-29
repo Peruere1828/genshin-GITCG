@@ -155,6 +155,17 @@ def load_store_any(
         order = sorted(range(len(store)), key=lambda i: store.keys[i])
         _reorder(store, order)
         store.has_history = store_has_history(store)
+    # P2: pin the privileged *encoding*, not just its width. A 41-dim corpus is the
+    # structured vector (`reps/privileged.py`); everything else is the historical
+    # god's-eye histogram. Without this the store would claim "histogram" and every
+    # structured run would only work by passing --privileged-mode explicitly.
+    encoder_config = default_encoder().to_dict()
+    priv_dim = int(max(priv_dims)) if priv_dims else 0
+    if priv_dim:
+        from reps.privileged import structured_privileged_dim
+
+        if priv_dim == structured_privileged_dim():
+            encoder_config["privileged_mode"] = "structured"
     meta = {
         "replay_dirs": list(replay_dirs),
         "games": n_games,
@@ -176,7 +187,7 @@ def load_store_any(
         # P0 parity: pin the exact encoder layout and record whether the corpus
         # carries lossless integer definition ids. Identity-embedding runs must
         # refuse a corpus with `definition_ids_present < events`.
-        "encoder_config": default_encoder().to_dict(),
+        "encoder_config": encoder_config,
         "definition_indices": [int(v) for v in definition_feature_indices()],
         "definition_ids_present": n_definition_ids,
         "definition_ids_required": False,
