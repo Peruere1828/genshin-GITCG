@@ -74,10 +74,12 @@
   且结构化不优于 public → 该语料上瓶颈是 critic 拟合/标签，不是特权通道；
   PG 轮不启动（判据是"struct 必须优于 pub 才进 PG"）。
   证据：`reports/train/value_calib_p2_{tg3,pub,struct}.json`、`..._kaggle_{arm}_s{0,1}.json`。
-- **P2 自我对局语料（`p2_struct_sp`，teacher=tg3#t=1.0）两 seed**：band struct **4.9 / 7.3pp**、
-  public **6.2 / 10.0pp**、init 5.6pp；AUC 0.700/0.686 vs 0.711/0.708。
-  → 结构化特权**两 seed 都优于 public**（+1.3 / +2.7pp），但 4 个测量里只有 1 个过 <5pp；
-  **方向支持、未认证**；PG 轮只允许用通过 gate 的那一臂（s0），且结果见上（无引擎增益）。
+- **P2 自我对局语料（`p2_struct_sp`，teacher=tg3#t=1.0）三 seed 后判否**：
+  band(struct) **4.9 / 7.3 / 8.8pp**、band(public) **6.2 / 10.0 / 4.0pp**、init 5.6pp
+  → struct 均值 7.0、public 均值 6.7：两 seed 时"struct 更好"的趋势在第 3 个 seed 反转。
+  **结论：41 维结构化特权不改善 critic；4.9pp 那次是 seed 运气。**
+  附带方法学结论：同一语料同一配方只换训练种子，band 就在 **4.0–10.0pp** 间跳，
+  远大于要测的 1–3pp → **W1-B 门禁本身也必须 ≥3 seeds 取均值**（与 D34 对胜率的要求同构）。
 
 **已冻结**：搜索（D23/D30）、LLM 辅助（D33）、shared generalist（failures/004）、
 弱 deck 课程（40–80 局/matchup 噪声上优化）、把绝对强度当唯一主指标。

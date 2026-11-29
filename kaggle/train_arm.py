@@ -259,6 +259,14 @@ P1B_RUNS.append({
 
 MODE_RUNS["p1b"] = P1B_RUNS
 
+# The GPU kernel's session slots can be full ("Maximum batch GPU session count of
+# 2 reached", 2026-11-29) while the weekly quota is untouched (0.74/30 h). The P1b
+# grid is five small fits (~1 GPU-minute each), so it also runs on a CPU kernel:
+# same code, same stores, just slower. Keeps "attempted on Kaggle" independent of
+# the GPU queue.
+P1B_CPU_RUNS = [{**spec, "device": "cpu", "threads": 4} for spec in P1B_RUNS]
+MODE_RUNS["p1b_cpu"] = P1B_CPU_RUNS
+
 
 
 SMOKE_RUNS = [
