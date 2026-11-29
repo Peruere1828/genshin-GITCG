@@ -2,9 +2,9 @@
 
 > 另见 [`A800_RUNBOOK.md`](./A800_RUNBOOK.md)：**A800 80G + 128 核机会窗口**的可传达 runbook（非 LSF 路线，§5.1）。
 
-> **状态（2026-10-10，D14）：暂缓。** 南大集群 glibc/环境适配成本高，当前默认算力为本机 + WSL（PLAN §5）。
-> 本目录保留为将来机会算力的适配起点（C13）；启用前置：glibc ≥ 2.34 环境（`module load glibc/2.36-gcc12.1.0`）
-> + `vendor` 分支离线依赖（gitcg wheel + 资产缓存）。
+> **定位（C13）：** 集群作业模板与离线依赖入口；按需使用，不承担认证口径。
+> 启用前置：glibc ≥ 2.34 环境（`module load glibc/2.36-gcc12.1.0`）+ `vendor` 分支离线依赖
+> （gitcg wheel + 资产缓存）。机器事实见 [`docs/environments/nju-cluster.md`](../../docs/environments/nju-cluster.md)。
 
 工程约束（D14）：**无常驻服务**、**一切长任务可断点续跑**、热数据在作业节点本地盘、归档走大容量存储。
 
@@ -78,7 +78,7 @@ GITCG_CONTESTANTS="superconduct_aggro" GITCG_POLICY0="neural:data/checkpoints/x.
 ## 关键做法
 
 - **数据平面（CPU 采集 → 存储 → GPU 训练）**：`python -m train.collect` 写**可续跑** replay 目录，
-  `train.pipeline/learning_curve --replays` 读盘训练（§5.1，CPU/GPU 解耦）。
+  `scripts.datafirst_bc_store` → `scripts.datafirst_bc_train` 读盘训练（CPU/GPU 解耦）。
 - **海量作业**：`collect_array.lsf` 每数组元素一个种子窗口、各自分片目录，天然断点续跑。
 - **资产离线**：作业里 `GITCG_ASSETS_OFFLINE=1`，缓存由 `bootstrap.sh` 从 `vendor` 分支装入。
 - **确定性**：`envs/match.py` 同种子可复现（预洗牌 + codebook reset），跨节点一致。

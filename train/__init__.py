@@ -1,30 +1,19 @@
-"""WS3 SoG/ReBeL training kernel (toy through full).
+"""Training kernel: CVPN policy/value network, replay data, value calibration.
 
-- model: toy CVPN (policy + value + optional S-C belief head)
-- data: teacher-labelled replay collection (BC + search-teacher distillation)
-- train_loop: behavior cloning
-- distill: search-distillation (policy CE + value regression + belief scoring)
-- pipeline: one collect->train->eval->gate round
+- ``model``: CVPN (policy + value) network over tokenized observations
+- ``data``: scripted-expert replay collection and payload (de)serialization
+- ``value_calibration``: Platt scaling and the value-head gate (W1-B)
 """
 
-from .data import Sample, collect_samples, collect_search_samples, sample_stats
-from .distill import DistillConfig, DistillMetrics, train_distill
+from .data import Sample, collect_samples, sample_stats
 from .model import CVPN, CVPNConfig, collate, config_for_encoder
-from .train_loop import TrainConfig, TrainMetrics, train_bc
 
 __all__ = [
     "Sample",
     "collect_samples",
-    "collect_search_samples",
     "sample_stats",
     "CVPN",
     "CVPNConfig",
     "collate",
     "config_for_encoder",
-    "TrainConfig",
-    "TrainMetrics",
-    "train_bc",
-    "DistillConfig",
-    "DistillMetrics",
-    "train_distill",
 ]

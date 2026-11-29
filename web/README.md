@@ -171,7 +171,7 @@ OPTIONS 结果，跨域访问时不再每个请求配一次预检。
 
 这是**调试/训练辅助接口**，不进口径验收（D18）。C2 已把占位策略接到
 `reps/` + `train/` 的 CVPN checkpoint（`--policy neural:...`），即
-「HTTP 桥 → 本地模型」；`common/llm.py` 侧作为后续可选分支。
+「HTTP 桥 → 本地模型」。LLM 辅助档已移除（D33）。
 
 ## 测试
 

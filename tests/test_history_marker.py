@@ -53,12 +53,6 @@ def _store(tokens: list[torch.Tensor], priv: list[torch.Tensor] | None = None) -
         options=[torch.randn(2, OPTION_DIM) for _ in range(n)],
         teacher=[i % 2 for i in range(n)],
         value=[float(i % 2) for i in range(n)],
-        b_hand=[torch.empty(0) for _ in range(n)],
-        b_deck=[torch.empty(0) for _ in range(n)],
-        b_hist=[torch.empty(0) for _ in range(n)],
-        b_hsize=[0.0] * n,
-        b_burst=[0.0] * n,
-        b_mask=[False] * n,
         keys=[("d", "o", i, i) for i in range(n)],
         priv=priv or [],
     )
@@ -122,7 +116,7 @@ def test_train_writes_include_history_into_encoder_config(tmp_path):
         epochs=1, batch_size=2, value_coef=0.0,
         save_best=True, best_path=str(tmp_path / "best.pt"),
     )
-    train(store, store, model, config, False, encoder_config={"k": 1})
+    train(store, store, model, config, encoder_config={"k": 1})
 
     stamp = torch.load(tmp_path / "best.pt", map_location="cpu", weights_only=False)
     assert stamp["encoder_config"]["include_history"] is True
@@ -136,7 +130,7 @@ def test_train_stamps_a_minimal_encoder_config_when_none(tmp_path):
         epochs=1, batch_size=2, value_coef=0.0,
         save_best=True, best_path=str(tmp_path / "best.pt"),
     )
-    train(store, store, model, config, False, encoder_config=None)
+    train(store, store, model, config, encoder_config=None)
 
     stamp = torch.load(tmp_path / "best.pt", map_location="cpu", weights_only=False)
     assert stamp["encoder_config"] == {"include_history": False}

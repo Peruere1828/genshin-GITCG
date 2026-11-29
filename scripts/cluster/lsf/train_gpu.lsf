@@ -4,8 +4,8 @@
 #BSUB -W 12:00
 #BSUB -o logs/gitcg-train-gpu.%J.out
 #BSUB -e logs/gitcg-train-gpu.%J.err
-# GPU training leg (PLAN.md §5/§5.1): train the CVPN from CPU-collected replays.
-# GPU only trains/infers; rollout/search stays on the CPU queue (D7).
+# GPU training leg: train the CVPN from CPU-collected replays. GPU only trains;
+# collection/certification stay on CPU (D21).
 #   GITCG_REPLAYS="data/replays/coldstart" bsub < scripts/cluster/lsf/train_gpu.lsf
 
 REPO="${GITCG_REPO:-$HOME/genshin-GITCG}"
@@ -14,10 +14,12 @@ mkdir -p "$REPO/logs" data/checkpoints reports/train
 source "$REPO/scripts/cluster/env.sh"
 
 REPLAYS="${GITCG_REPLAYS:-data/replays/collect}"
+TAG="${GITCG_TAG:-cluster_gpu}"
 
 # shellcheck disable=SC2086
-python -m train.pipeline \
-  --replays $REPLAYS \
-  --epochs "${GITCG_EPOCHS:-30}" \
-  --eval-seeds "${GITCG_EVAL_SEEDS:-3}" \
-  --tag "${GITCG_TAG:-cluster_gpu}"
+python -m scripts.datafirst_bc_store --replays $REPLAYS \
+  --store-cache "data/store/${TAG}.pt" --report "reports/train/${TAG}_store.json"
+python -m scripts.datafirst_bc_train --store-cache "data/store/${TAG}.pt" \
+  --device cuda --d-model "${GITCG_D_MODEL:-256}" --epochs "${GITCG_EPOCHS:-30}" \
+  --loss "${GITCG_LOSS:-ce}" \
+  --out "data/checkpoints/${TAG}.pt" --report "reports/train/${TAG}.json"

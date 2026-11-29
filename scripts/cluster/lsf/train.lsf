@@ -4,16 +4,22 @@
 #BSUB -W 04:00
 #BSUB -o logs/gitcg-train.%J.out
 #BSUB -e logs/gitcg-train.%J.err
-# Toy/small SoG round (collect -> train -> eval -> gate) on CPU.
-#   bsub < scripts/cluster/lsf/train.lsf
+# CPU training: replays -> compact store -> BC/PG. Certification stays on the box
+# that owns the seed ledger.
+#   GITCG_REPLAYS="data/replays/coldstart-1 ..." bsub < scripts/cluster/lsf/train.lsf
 
 REPO="${GITCG_REPO:-$HOME/genshin-GITCG}"
 mkdir -p "$REPO/logs" data/checkpoints reports/train
 # shellcheck disable=SC1091
 source "$REPO/scripts/cluster/env.sh"
 
-python -m train.pipeline \
-  --train-seeds "${GITCG_TRAIN_SEEDS:-8}" \
-  --eval-seeds "${GITCG_EVAL_SEEDS:-3}" \
-  --epochs "${GITCG_EPOCHS:-30}" \
-  --tag "${GITCG_TAG:-cluster_cpu}"
+REPLAYS="${GITCG_REPLAYS:-data/replays/collect}"
+TAG="${GITCG_TAG:-cluster_cpu}"
+
+# shellcheck disable=SC2086
+python -m scripts.datafirst_bc_store --replays $REPLAYS \
+  --store-cache "data/store/${TAG}.pt" --report "reports/train/${TAG}_store.json"
+python -m scripts.datafirst_bc_train --store-cache "data/store/${TAG}.pt" \
+  --d-model "${GITCG_D_MODEL:-256}" --epochs "${GITCG_EPOCHS:-30}" \
+  --loss "${GITCG_LOSS:-ce}" \
+  --out "data/checkpoints/${TAG}.pt" --report "reports/train/${TAG}.json"

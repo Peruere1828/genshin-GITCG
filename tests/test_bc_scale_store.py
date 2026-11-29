@@ -68,15 +68,9 @@ def _assert_store_equal(a, b) -> None:
     assert a.keys == b.keys
     assert a.teacher == b.teacher
     assert a.value == b.value
-    assert a.b_hsize == b.b_hsize
-    assert a.b_burst == b.b_burst
-    assert a.b_mask == b.b_mask
     for i in range(len(a)):
         assert torch.equal(a.tokens[i], b.tokens[i])
         assert torch.equal(a.options[i], b.options[i])
-        assert torch.equal(a.b_hand[i], b.b_hand[i])
-        assert torch.equal(a.b_deck[i], b.b_deck[i])
-        assert torch.equal(a.b_hist[i], b.b_hist[i])
 
 
 # --------------------------------------------------------------------------- #

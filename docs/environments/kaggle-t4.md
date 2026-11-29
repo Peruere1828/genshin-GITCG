@@ -16,7 +16,7 @@
 - 上传走代理（`googleapis.com` 直连超时）；先确认数据集版本 ready。
 - `mode.txt` 白名单曾把 `cap` 静默回落 `runs`；改 mode 后核对 kernel 日志。
 - 单 run 时限 4h/11h；按 epoch 估算，先跑 1 epoch 冒烟。
-- `--precollate` 必做；CPU collate 是瓶颈（334k 样本 ~36s/epoch）。
+- CPU collate 是瓶颈（334k 样本 ~36s/epoch）；用小 batch/`--train-limit` 先冒烟。
 
 ## 冒烟
 

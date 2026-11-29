@@ -8,7 +8,7 @@
 # 海量作业模式 (PLAN.md §5): N short array elements, each a seed window, each its own
 # append-only replay dir (avoids concurrent writers). Re-submit to resume.
 #   GITCG_WINDOW=50 GITCG_TAG=coldstart bsub < scripts/cluster/lsf/collect_array.lsf
-#   python -m train.pipeline --replays data/replays/coldstart-1 ... -8   # train on shards
+#   python -m scripts.datafirst_bc_store --replays data/replays/coldstart-*  # then datafirst_bc_train
 
 REPO="${GITCG_REPO:-$HOME/genshin-GITCG}"
 mkdir -p "$REPO/logs" data/replays

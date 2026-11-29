@@ -12,8 +12,8 @@ data-first scale runs actually need:
   holdout is itself capped (``--val-limit``) so the curve/accuracy is still
   measured but training is not val-bound.
 
-Policy targets (H2 of the 2-day strength plan): ``--loss {ce,awr,q}`` — plain BC,
-advantage-weighted BC, or DouZero-style action value (``--awr-beta`` / ``--q-target``).
+Policy targets: ``--loss ce`` (behaviour cloning) or ``--loss pg`` (REINFORCE with
+the value head as baseline on self-play data; D31 recipe).
 
 Checkpoints are byte-compatible with the ``neural:<ckpt>`` policy spec (saved via
 ``CVPN.save`` with the encoder config) so they plug straight into
@@ -76,7 +76,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--id-zero-init", action="store_true",
                    help="A2 fine-tune: start the identity branch as a no-op so a pre-A2 "
                         "--init-from checkpoint begins bit-identical to its old outputs")
-    p.add_argument("--belief", action="store_true")
     p.add_argument("--privileged", dest="privileged", action="store_true", default=None,
                    help="D30: train the value head on the god's-eye privileged state "
                         "(critic only). Default: auto-enable when the store carries "
@@ -98,23 +97,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--device", default="cpu")
     p.add_argument("--train-limit", type=int, default=None)
     p.add_argument("--val-limit", type=int, default=8000)
-    p.add_argument("--loss", choices=["ce", "awr", "q", "pg"], default="ce",
-                   help="policy target: ce = BC (default), awr = advantage-weighted CE, q = DouZero-style action value")
-    p.add_argument("--awr-beta", type=float, default=1.0, help="advantage temperature for --loss awr")
-    p.add_argument("--awr-max-weight", type=float, default=10.0, help="clip for the AWR weight")
-    p.add_argument("--q-target", choices=["episode", "discount"], default="episode",
-                   help="MC return for --loss q: raw episode outcome, or discounted by remaining steps")
-    p.add_argument("--q-gamma", type=float, default=0.97, help="discount per remaining step for --q-target discount")
+    p.add_argument("--loss", choices=["ce", "pg"], default="ce",
+                   help="policy target: ce = behaviour cloning (default), pg = REINFORCE with value baseline")
     p.add_argument("--value-loss", choices=["mse", "brier", "bce"], default="mse",
                    help="episode-outcome loss for the value head (H3 calibration)")
     p.add_argument("--value-activation", choices=["identity", "sigmoid"], default="identity",
                    help="value head activation stored in the checkpoint (sigmoid = probability head)")
     p.add_argument("--value-smooth", type=float, default=0.0, help="label smoothing for the value target")
-    p.add_argument("--matchup-weight", choices=["none", "balance", "deficit"], default="none",
-                   help="H5 floor attack: reweight samples by (deck, opponent) group "
-                        "(balance = inverse frequency, deficit = boost matchups below --matchup-floor)")
-    p.add_argument("--matchup-weight-strength", type=float, default=1.0)
-    p.add_argument("--matchup-floor", type=float, default=0.45)
     p.add_argument("--pg-entropy", type=float, default=0.01, help="entropy bonus for --loss pg")
     p.add_argument(
         "--batch-games", type=int, default=0,
@@ -274,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
             )
     if args.arch == "transformer":
         cfg = transformer_config_for_encoder(
-            encoder, belief=args.belief, d_model=args.d_model,
+            encoder, d_model=args.d_model,
             n_layers=args.n_layers, n_heads=args.n_heads,
             value_activation=args.value_activation,
             id_buckets=args.id_buckets, id_emb_dim=args.id_emb_dim,
@@ -283,14 +272,13 @@ def main(argv: list[str] | None = None) -> int:
         )
         model = TransformerCVPN(cfg)
     else:
-        cfg = config_for_encoder(encoder, belief=args.belief, d_model=args.d_model,
+        cfg = config_for_encoder(encoder, d_model=args.d_model,
                                  value_activation=args.value_activation,
                                  id_buckets=args.id_buckets, id_emb_dim=args.id_emb_dim,
                                  privileged=use_privileged,
                                  privileged_dropout=args.privileged_dropout,
                                  history=args.history_branch)
         model = CVPN(cfg)
-    has_belief = bool(getattr(model, "has_belief", False))
     if args.id_zero_init and zero_init_identity_branch(model):
         print("[init] identity branch zero-initialised (no-op at step 0)", flush=True)
     if args.init_from:
@@ -328,12 +316,8 @@ def main(argv: list[str] | None = None) -> int:
     config = Config(
         epochs=args.epochs, lr=args.lr, batch_size=args.batch_size,
         seed=args.seed, device=args.device, weight_decay=args.weight_decay,
-        loss=args.loss, awr_beta=args.awr_beta, awr_max_weight=args.awr_max_weight,
-        q_target=args.q_target, q_gamma=args.q_gamma,
+        loss=args.loss,
         value_loss=args.value_loss, value_smooth=args.value_smooth,
-        matchup_weight=args.matchup_weight,
-        matchup_weight_strength=args.matchup_weight_strength,
-        matchup_floor=args.matchup_floor,
         pg_entropy=args.pg_entropy,
         pg_anchor_kl=args.pg_anchor_kl,
         batch_games=args.batch_games,
@@ -348,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
         best_path=str(best_out) if args.save_best else None,
     )
     history, train_seconds = train(
-        train_store, val_store, model, config, has_belief,
+        train_store, val_store, model, config,
         encoder_config=encoder.to_dict(),
     )
     model.save(str(out), encoder_config=with_history_flag(encoder.to_dict(), has_history))
@@ -358,7 +342,6 @@ def main(argv: list[str] | None = None) -> int:
         "store_cache": args.store_cache,
         "arch": args.arch,
         "d_model": args.d_model,
-        "belief_head": has_belief,
         "has_history": has_history,
         "history_branch": bool(getattr(model.config, "history_branch", False)),
         "config": asdict(config),

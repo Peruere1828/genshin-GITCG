@@ -26,8 +26,6 @@ def _store(actions: list[int], outcomes: list[float]) -> Store:
         tokens=[torch.zeros(2, 4) for _ in range(n)],
         options=[torch.tensor([[0.0, 1.0], [1.0, 0.0]]) for _ in range(n)],
         teacher=list(actions), value=list(outcomes),
-        b_hand=[empty] * n, b_deck=[empty] * n, b_hist=[empty] * n,
-        b_hsize=[0.0] * n, b_burst=[0.0] * n, b_mask=[False] * n,
         keys=[("deck", "opp", 0, i) for i in range(n)],
     )
 
@@ -52,7 +50,7 @@ def test_zero_advantage_leaves_only_the_entropy_term():
     # a value head is not exactly 0.5 at init, so force the baseline to the return by
     # checking the *difference* the entropy term makes instead
     cfg = Config(loss="pg", pg_entropy=0.0, pg_advantage_norm=False)
-    _, info = run_batch(model, store, list(range(4)), "cpu", 0.0, 0.0, False, cfg)
+    _, info = run_batch(model, store, list(range(4)), "cpu", 0.0, cfg)
     assert info["entropy"] > 0.0
     # with zero entropy bonus and constant returns, the policy gradient is the
     # average of -(logp) * adv with adv constant => still non-zero; the invariant we
@@ -71,7 +69,7 @@ def test_positive_advantage_raises_and_negative_lowers_the_action_probability():
     opt = torch.optim.SGD(model.parameters(), lr=0.5)
     for _ in range(20):
         opt.zero_grad()
-        loss, _ = run_batch(model, store, index, "cpu", 0.0, 0.0, False,
+        loss, _ = run_batch(model, store, index, "cpu", 0.0,
                             Config(loss="pg", pg_entropy=0.0, pg_advantage_norm=False))
         loss.backward()
         opt.step()
@@ -82,12 +80,12 @@ def test_positive_advantage_raises_and_negative_lowers_the_action_probability():
 def test_advantage_normalisation_needs_real_spread():
     # mixed outcomes -> normalisation centres the advantage on zero
     mixed = _store([0, 1, 0, 1], [1.0, 1.0, 0.0, 0.0])
-    _, mixed_info = run_batch(_model(), mixed, list(range(4)), "cpu", 0.0, 0.0, False,
+    _, mixed_info = run_batch(_model(), mixed, list(range(4)), "cpu", 0.0,
                               Config(loss="pg", pg_entropy=0.0, pg_advantage_norm=True))
     assert abs(mixed_info["adv_mean"]) < 1e-6
     # one outcome -> no spread -> the raw advantage is kept (no division by ~0)
     flat = _store([0, 1, 0, 1], [1.0, 1.0, 1.0, 1.0])
-    _, flat_info = run_batch(_model(), flat, list(range(4)), "cpu", 0.0, 0.0, False,
+    _, flat_info = run_batch(_model(), flat, list(range(4)), "cpu", 0.0,
                              Config(loss="pg", pg_entropy=0.0, pg_advantage_norm=True))
     assert flat_info["adv_mean"] > 0.3
 
@@ -95,7 +93,7 @@ def test_advantage_normalisation_needs_real_spread():
 def test_pg_loss_reports_entropy_and_is_finite():
     store = _store([0, 1], [1.0, 0.0])
     model = _model()
-    loss, info = run_batch(model, store, [0, 1], "cpu", 0.5, 0.5, False,
+    loss, info = run_batch(model, store, [0, 1], "cpu", 0.5,
                            Config(loss="pg"))
     assert torch.isfinite(loss)
     assert info["entropy"] > 0.0
@@ -105,7 +103,7 @@ def test_constant_advantage_batch_stays_finite():
     """A batch from one game has ~0 advantage std; that must not blow up (2026-10-20 NaN)."""
     store = _store([0] * 8, [1.0] * 8)          # single outcome => zero spread
     model = _model()
-    loss, info = run_batch(model, store, list(range(8)), "cpu", 0.5, 0.5, False,
+    loss, info = run_batch(model, store, list(range(8)), "cpu", 0.5,
                            Config(loss="pg", pg_entropy=0.01, pg_advantage_norm=True))
     assert torch.isfinite(loss), info
     with torch.no_grad():
@@ -120,7 +118,7 @@ def test_gradient_clip_keeps_pg_steps_bounded():
     before = [p.detach().clone() for p in model.parameters()]
     for _ in range(10):
         opt.zero_grad()
-        loss, _ = run_batch(model, store, list(range(32)), "cpu", 0.0, 0.0, False,
+        loss, _ = run_batch(model, store, list(range(32)), "cpu", 0.0,
                             Config(loss="pg", pg_entropy=0.0, pg_advantage_norm=False))
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -136,11 +134,9 @@ def test_padded_options_do_not_make_the_entropy_nan():
     keys = [("deck", "opp", 0, i) for i in range(2)]
     store = Store(
         tokens=[torch.zeros(2, 4) for _ in range(2)], options=opts,
-        teacher=[0, 0], value=[1.0, 0.0],
-        b_hand=[empty] * 2, b_deck=[empty] * 2, b_hist=[empty] * 2,
-        b_hsize=[0.0] * 2, b_burst=[0.0] * 2, b_mask=[False] * 2, keys=keys,
+        teacher=[0, 0], value=[1.0, 0.0], keys=keys,
     )
-    loss, info = run_batch(_model(), store, [0, 1], "cpu", 0.5, 0.5, False,
+    loss, info = run_batch(_model(), store, [0, 1], "cpu", 0.5,
                            Config(loss="pg", pg_entropy=0.01))
     assert torch.isfinite(loss), info
     assert torch.isfinite(torch.tensor(info["entropy"]))

@@ -82,12 +82,6 @@ def _store(priv: list[torch.Tensor]) -> Store:
         options=[torch.randn(4, 4) for _ in range(n)],
         teacher=[0, 1, 2],
         value=[1.0, 0.0, 1.0],
-        b_hand=[torch.empty(0) for _ in range(n)],
-        b_deck=[torch.empty(0) for _ in range(n)],
-        b_hist=[torch.empty(0) for _ in range(n)],
-        b_hsize=[0.0] * n,
-        b_burst=[0.0] * n,
-        b_mask=[False] * n,
         keys=[("d", "o", i, i) for i in range(n)],
         priv=priv,
     )
@@ -103,10 +97,10 @@ def test_actor_logits_ignore_privileged_state(model_factory):
     tokens, token_mask, options, option_mask = _batch()
     privileged = torch.randn(tokens.size(0), 8)
     with torch.no_grad():
-        logits_none, value_none, _ = model.forward_all(
+        logits_none, value_none = model.forward_all(
             tokens, token_mask, options, option_mask, privileged=None
         )
-        logits_priv, value_priv, _ = model.forward_all(
+        logits_priv, value_priv = model.forward_all(
             tokens, token_mask, options, option_mask, privileged=privileged
         )
     # Bitwise, not allclose: privileged state must not touch the actor at all.
@@ -129,13 +123,13 @@ def test_actor_logits_unchanged_by_privileged_branch_existence():
     tokens, token_mask, options, option_mask = _batch()
     with torch.no_grad():
         logits_public, value_public = public(tokens, token_mask, options, option_mask)
-        logits_priv, value_priv, _ = privileged.forward_all(
+        logits_priv, value_priv = privileged.forward_all(
             tokens, token_mask, options, option_mask, privileged=torch.randn(3, 8)
         )
     assert torch.equal(logits_public, logits_priv)
     # Additive conditioning + zero priv_null: the unprivileged critic is exact.
     with torch.no_grad():
-        _, value_null, _ = privileged.forward_all(
+        _, value_null = privileged.forward_all(
             tokens, token_mask, options, option_mask, privileged=None
         )
     assert torch.equal(value_public, value_null)
@@ -152,11 +146,11 @@ def test_value_depends_on_privileged_state_and_none_is_finite():
     a = torch.randn(3, 8)
     b = torch.randn(3, 8)
     with torch.no_grad():
-        _, value_none, _ = model.forward_all(
+        _, value_none = model.forward_all(
             tokens, token_mask, options, option_mask, privileged=None
         )
-        _, value_a, _ = model.forward_all(tokens, token_mask, options, option_mask, privileged=a)
-        _, value_b, _ = model.forward_all(tokens, token_mask, options, option_mask, privileged=b)
+        _, value_a = model.forward_all(tokens, token_mask, options, option_mask, privileged=a)
+        _, value_b = model.forward_all(tokens, token_mask, options, option_mask, privileged=b)
     assert torch.isfinite(value_none).all()
     assert not torch.equal(value_a, value_b)
     assert not torch.equal(value_a, value_none)
@@ -169,10 +163,10 @@ def test_privileged_dropout_one_equals_the_null_embedding_path():
     tokens, token_mask, options, option_mask = _batch()
     privileged = torch.randn(3, 8)
     with torch.no_grad():
-        _, value_null, _ = model.forward_all(
+        _, value_null = model.forward_all(
             tokens, token_mask, options, option_mask, privileged=None
         )
-        _, value_dropped, _ = model.forward_all(
+        _, value_dropped = model.forward_all(
             tokens, token_mask, options, option_mask, privileged=privileged
         )
     assert torch.equal(value_null, value_dropped)
@@ -204,7 +198,7 @@ def test_default_forward_is_unchanged_by_the_optional_argument():
     tokens, token_mask, options, option_mask = _batch()
     with torch.no_grad():
         logits_a, value_a = model(tokens, token_mask, options, option_mask)
-        logits_b, value_b, _ = model.forward_all(tokens, token_mask, options, option_mask)
+        logits_b, value_b = model.forward_all(tokens, token_mask, options, option_mask)
     assert torch.equal(logits_a, logits_b) and torch.equal(value_a, value_b)
 
 
@@ -272,10 +266,10 @@ def test_init_from_public_checkpoint_into_privileged_model(tmp_path):
     tokens, token_mask, options, option_mask = _batch()
     target.eval()
     with torch.no_grad():
-        _, value_target, _ = target.forward_all(
+        _, value_target = target.forward_all(
             tokens, token_mask, options, option_mask, privileged=None
         )
-        _, value_source, _ = source.forward_all(tokens, token_mask, options, option_mask)
+        _, value_source = source.forward_all(tokens, token_mask, options, option_mask)
     # (b) ``value_head(g + priv_null)`` with ``priv_null == 0`` is the source value,
     # bitwise -- the A1/A2 comparison has no "value function was reset" confound.
     assert torch.equal(value_target, value_source)
@@ -298,10 +292,10 @@ def test_null_path_matches_a_zeroed_null_embedding():
     tokens, token_mask, options, option_mask = _batch()
     with torch.no_grad():
         _, value_public = public(tokens, token_mask, options, option_mask)
-        _, value_none, _ = model.forward_all(
+        _, value_none = model.forward_all(
             tokens, token_mask, options, option_mask, privileged=None
         )
-        _, value_dropped, _ = model.forward_all(
+        _, value_dropped = model.forward_all(
             tokens, token_mask, options, option_mask, privileged=torch.randn(3, 8)
         )
     assert torch.equal(value_none, value_dropped)

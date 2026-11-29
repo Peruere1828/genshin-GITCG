@@ -4,6 +4,7 @@
 > 有效方法 → `docs/PLAYBOOK.md`；失败/重开 → `docs/failures/`；
 > 机器 → `docs/environments/`；评测 → `docs/EVAL_PROTOCOL.md`；
 > 一次性证据 → `reports/`。
+> 主线是纯策略 AI（观测→CVPN→动作→BC/PG→配对认证）；NPC PvE / Web 是保留的调试辅助线。
 
 ## 阅读顺序
 
@@ -18,7 +19,7 @@
 |---|---|---|
 | `AGENTS.md` | 入口、权威地图、通用硬约束、通用命令 | 当前基线数字、机器路径、一次性实验结论 |
 | `README.md` | 项目是什么、三条入口、通用 quickstart | 当前状态细节、机器特化命令 |
-| `PLAN.md` | 需求、架构、里程碑、验收阈值、追加式决策 | 当前跑分、操作步骤、机器路径 |
+| `PLAN.md` | 需求、架构、里程碑、验收阈值、追加式决策（主线边界见 D33） | 当前跑分、操作步骤、机器路径 |
 | `docs/STATUS.md` | 当前有效基线（带 n/seeds/deck/date）、在跑实验、下一步、阻塞 | 历史、失败归因长文、旧“下一步” |
 | `docs/PLAYBOOK.md` | 已认证有效方法、适用条件、证据、命令、停止条件 | 未验证猜想、一次性结果、失败方法细节 |
 | `docs/failures/NNN-*.md` | 假设、设置、结果、归因、重开条件 | 成功方法、当前排产 |
@@ -35,6 +36,8 @@
 - **失败文档必须回答“为什么失败、什么条件下重开”**，否则不算失败文档。
 - **决策追加不改写**：`PLAN.md §0` 只追加 D 编号；旧决策用 `superseded`/`limited` 标注。
 - **报告数字必须带口径**：deck / policy / seeds / n / gate / date；禁止只写 pooled。
+- **只留最新有效内容**：一次性变更概述写 commit message，不沉淀成"变更日志"文档；
+  未被引用且过期的报告可清理，被引用/当月/索引（`SPECIALISTS.md` 等）保留。
 - **机器路径不写进通用文档**：统一用 `$REPO`、`$PY`、`$DATA`；具体值见 `docs/environments/`。
 - **生成文档勿手改**：`reports/SPECIALISTS.md` 等由脚本生成，标 `do_not_edit`。
 
@@ -54,4 +57,4 @@ related: ["PLAN.md#d22"]
 ---
 ```
 
-`status: invalid` 必须写 `invalid_reason` 与 `reopen_condition`；`status: superseded` 必须写 `superseded_by`。报告原文不删除，只加标记与链接。
+`status: invalid` 必须写 `invalid_reason` 与 `reopen_condition`；`status: superseded` 必须写 `superseded_by`。报告原文默认保留；"未被引用且过期"的证据可按上述维护规则清理（git 历史可追溯）。

@@ -15,22 +15,21 @@ authority: canonical
 > (`CI_low ≥ −0.02`) needs ~1,400 pairs; 3pp needs 2,000–3,000. See
 > `docs/STATUS.md` §5 and `reports/explore/p0_parity_20261027.md`.
 
-> Deliverable of exploration task 4. Prototype: `eval/scoreboard.py` (statistics),
-> `scripts/eval_protocol.py` (runner), `tests/test_eval_protocol.py` (engine-free
-> tests). Tiny-run evidence: `reports/explore/eval_protocol_smoke.json`
-> (raw stream `data/eval/eval_protocol_smoke.jsonl`, gitignored).
-> This document is the authority for the protocol; PLAN.md §2 (WS2), §4
-> (M0/M2/M3-CPU/M4) and D11/D15 remain the authority for the acceptance *targets*.
+> Implementation: `eval/scoreboard.py` (statistics), `scripts/eval_protocol.py`
+> (runner), `tests/test_eval_protocol.py` (engine-free tests).
+> This document is the authority for the protocol; `PLAN.md` §4 and D11/D25/D29/D32
+> are the authority for acceptance targets.
 
 The protocol answers two different questions with one scoreboard:
 
 1. **Absolute level** — how strong is this agent against the fixed scripted pool?
-   (M2 ≥ 0.50, M3-CPU ≥ 0.50, M4 ≥ 0.70 with no opponent < 0.45.)
+   (M2 ≥ 0.50; current M4 uses the D29/D32 form: paired Δ above the same-deck
+   expert, pooled ≥ 0.75, D25 floor, two disjoint 1,600-pair sets.)
 2. **Real progress** — is a candidate better than the incumbent, or just luckier
    on the seeds? (training merge gate: "not worse than current checkpoint".)
 
-Both must be measured **in pure-policy mode**; LLM-assisted mode is reported
-separately (PLAN.md §6.3) and never feeds the strength gate.
+Both are measured **in pure-policy mode**; there is no LLM-assisted path in the
+runner (D33).
 
 ---
 
@@ -134,7 +133,7 @@ splits the gate:
 - **Screening (cheap, frequent):** pooled point estimate + per-opponent point
   estimate with `N ≈ 20–50`; a `< 0.45` opponent is flagged for *investigation*,
   not auto-fail.
-- **Certification (rare, M2/M3-CPU/M4):** require the per-opponent Wilson
+- **Certification (rare, M2/M4):** require the per-opponent Wilson
   **lower** bound `≥ 0.45`, and the pooled **cluster** CI lower bound `≥`
   threshold. Sample sizes in §5.
 
@@ -202,7 +201,6 @@ win rate moved and catch degenerate policies.
 | Decision efficiency | `Σ decisions / Σ rounds` | Fewer decisions per round at equal results ⇒ more decisive. |
 | Draw rate | `#draws / #clean` | Engine draws treated as 0.5. |
 | Matchup coverage | `#opponents with n_o>0 / K` | Certification requires full coverage. |
-| **Search-value regret** | `regret_t = V_t(best) − V_t(chosen)` | Needs per-decision search values; report mean + p90. From `envs/fork_search` `SearchDecision` (plumbing TODO, §7). |
 | **Teacher agreement** | `#(chosen == argmax teacher) / #decisions` | Needs a stronger teacher (search / CFR) on logged states; a monotone proxy when regret is unavailable. |
 
 ---
@@ -260,7 +258,7 @@ which is why the merge gate uses paired seeds rather than two independent runs.
 |---|---|---|---|
 | smoke | 1–2 opp × 2–3 seeds × 2 sides | wiring / regression hook | clean only |
 | screening | K=20 × 5 seeds × 2 sides (200) | "is it obviously working?" | pooled point ≥ 0.50, no error |
-| **certification** | K=20 × 50 seeds × 2 sides (2000) | M2 / M3-CPU / M4 | cluster CI low ≥ bar, floor Wilson-low ≥ 0.45 |
+| **certification** | K=20 × 40 seeds × 2 sides (1600), two disjoint sets (D32) | M4 | each set: `CI_low(Δ)>0`, pooled ≥ 0.75, floor Wilson-low ≥ 0.45 (D25 exempts teacher-limited matchups) |
 | A/B merge | 20 × 20 paired, contestant vs incumbent | accept checkpoint | paired CI low ≥ −0.02 |
 
 ---
@@ -301,28 +299,11 @@ game on known strategies.
 
 ---
 
-## 7. Pure-policy vs LLM-assisted (fair comparison)
+## 7. LLM-assisted mode（已移除）
 
-PLAN.md §6.3: the strength gate is **pure policy only**. Comparison rules:
-
-1. **Same paired seeds, same pool, same sides** for both modes; run both and key
-   by `(o, s, side)`.
-2. Report the two modes **in separate columns/rows** (`reports/explore/`),
-   never averaged together.
-3. Primary LLM statistic is the **paired Δ(LLM − pure)** with its CI (§2.3) and
-   the per-opponent breakdown; secondary are intervention rate, changed rate,
-   failed/degraded rate, and latency (from `agents.llm_assist`).
-4. LLM output is nondeterministic: repeat the same seed `k` times and report the
-   spread; a single run cannot certify an LLM-assisted number.
-5. LLM must always fall back to the pure policy on error/timeout; degraded games
-   are flagged (mirrors `scripts/run_llm_matrix.py`).
-
-Implementation status: the runner has `--mode llm` (LLM re-ranks a base proposer
-via `agents.llm_assist`); the base is any `build_policy` spec, so "neural + LLM"
-and "expert + LLM" are both expressible. Not run here (no key, and out of the
-tiny-run budget).
-
----
+强度验收一直是**纯策略**。LLM 辅助的局内重排从未进入训练或门禁路径，相关代码/脚本/报告已在
+D33 清理；评测器不再有 `--mode llm`。若将来重开，必须按新决策编号追加，并保持
+"同配对种子、独立列报分、纯策略永不混算" 的口径。
 
 ## 8. Metric → gate map
 
@@ -330,10 +311,9 @@ tiny-run budget).
 |---|---|---|
 | Valid run | clean | `fallback_rate == 0 and error_rate == 0` |
 | Coverage | matchup coverage | all `K` opponents have `n_o > 0` |
-| M2 / M3-CPU | pooled | `pooled ≥ 0.50` (screening) / cluster CI low ≥ 0.50 (`--strict-ci`) |
-| M4 | pooled + floor | `pooled ≥ 0.70` and every opponent Wilson low ≥ 0.45 (`--pooled-threshold 0.70 --floor 0.45 --strict-ci`) |
-| M4 vs M2 | ladder | `r_agent − r_M2 ≥ 0` (M4 ≥ 65% over M2 baseline) |
-| Merge (WS5) | paired Δ vs incumbent | `CI_low(Δ) ≥ −0.02` and no opponent dropped below floor |
+| M2 | pooled | `pooled ≥ 0.50` (screening) / cluster CI low ≥ 0.50 (`--strict-ci`) |
+| M4（现行，D29/D32） | paired Δ + pooled + floor | ≥3 deck：两套 1,600 对上 `CI_low(Δ)>0` 且两点估计 >0；单 deck `pooled ≥ 0.75`、非 teacher-limited matchup Wilson low ≥ 0.45 |
+| Merge | paired Δ vs incumbent | `CI_low(Δ) ≥ −0.02`，且 floor 不新增违规（D25 豁免除外） |
 | Fragility | best-response | track `min_o p_o`; fail if `< floor` |
 | Real progress | anchored rating + self | `r_new > r_old` **and** `r_new` clears the pool bar |
 
@@ -359,14 +339,15 @@ python -m scripts.eval_protocol \
 python -m scripts.eval_protocol --contestant neural:<new>#t=0 \
   --baseline neural:<old>#t=0 --seeds 20 --workers 12
 
-# full certification (M4 form)
-python -m scripts.eval_protocol --contestant neural:<ckpt> \
-  --seeds 50 --workers 12 --pooled-threshold 0.70 --strict-ci
+# full certification (D32 form: repeat with a second, disjoint seed range)
+python -m scripts.eval_protocol --contestant neural:<ckpt> --contestant-deck <deck> \
+  --seeds 40 --seed-start <fresh> --workers 12 --pooled-threshold 0.75 \
+  --baseline expert:<deck> --strict-ci
 ```
 
 Coverage of the runner: `expert:<slug>` / `neural:<ckpt>` (via `build_policy`,
 same code path as the subprocess rollout), optional `--baseline` paired A/B,
-`--mode llm`, streaming to `data/eval/<tag>.jsonl` with **resume by task_index**
+streaming to `data/eval/<tag>.jsonl` with **resume by task_index**
 and a spec-fingerprint sidecar, aggregate to `reports/explore/<tag>_<stamp>.json`
 (+ stable `<tag>.json`).
 
@@ -405,8 +386,7 @@ rows in ~1 s).
 - **Search regret / teacher agreement are not wired yet** — the aggregation API
   is in place (`summarize` quality block) but per-decision search values are not
   flowing into the eval stream (see §4 TODO).
-- **LLM mode** is nondeterministic and expensive; only a repeated-seed spread
-  certifies it, and it never gates strength.
+- **LLM mode is removed** (D33); it was never part of the strength gate.
 - **Version pinning.** Every run carries `engine.lock` (gitcg commit + card-pool
   version, D4); comparing runs across a card-pool migration is invalid by design.
 
@@ -414,12 +394,10 @@ rows in ~1 s).
 
 ## 11. Remaining work
 
-1. Wire per-decision **search value regret** and **teacher agreement** into the
-   eval stream (`envs/fork_search` `SearchDecision` → `data/` → `summarize`).
-2. Build the **reduced-domain** solver and validate `ε(σ)` against a known
+1. Build the **reduced-domain** solver and validate `ε(σ)` against a known
    baseline before it becomes a gate.
-3. Add **historical checkpoints** as first-class ladder nodes (a small registry
+2. Add **historical checkpoints** as first-class ladder nodes (a small registry
    mapping name → policy spec) so `r_new > r_old` is a one-command check.
-4. Promote cluster bootstrap to the primary CI once `K ≥ 8` is the norm, and add
+3. Promote cluster bootstrap to the primary CI once `K ≥ 8` is the norm, and add
    a Bradley-Terry refit of the anchors so the ruler is itself MLE-based.
-5. CI hook: a `--smoke` screening gate on the last `main` checkpoint.
+4. CI hook: a `--smoke` screening gate on the last `main` checkpoint.

@@ -33,7 +33,6 @@ Usage::
     python -m scripts.eval_protocol --contestant expert:superconduct_aggro \\
         --baseline neural:<old_ckpt> --seeds 20          # paired non-inferiority
     python -m scripts.eval_protocol --sample-sizes       # print planning tables
-    python -m scripts.eval_protocol --mode llm --seeds 10 # LLM-assisted (separate report)
 """
 
 from __future__ import annotations
@@ -66,7 +65,6 @@ from eval.scoreboard import (
 )
 
 PURE = "pure"
-LLM = "llm"
 
 
 @dataclass(frozen=True)
@@ -110,8 +108,6 @@ class ProtocolSpec:
     workers: int | None = None
     base_seed: int = 0
     tag: str = "eval_protocol"
-    llm_budget: int = 6
-    llm_model: str = "deepseek-chat"
 
     def tasks(self) -> list[ProtocolTask]:
         tasks: list[ProtocolTask] = []
@@ -221,66 +217,11 @@ def _enrich(row: dict[str, Any], task: ProtocolTask, spec: ProtocolSpec) -> dict
     return row
 
 
-def _run_llm_task(spec: ProtocolSpec, task: ProtocolTask, *, client: Any) -> dict[str, Any]:
-    """LLM-assisted mode (in-process; the client is not serializable).
-
-    The LLM re-ranks a base proposer (``spec.contestant``) at a few decisions with
-    a hard budget and forced fallback (``agents.llm_assist``). Reported *separately*
-    from pure mode (PLAN.md §6.3).
-    """
-    from agents.llm_assist import AssistConfig, build_llm_assist_policy
-    from common.seeding import derive_seed
-    from envs.decks import deck_spec
-    from envs.match import run_match
-    from envs.policy import build_policy, expert_policy
-
-    opp = task.opponent
-    base_seed = derive_seed(spec.base_seed + task.seed, f"side{task.side}", "contestant")
-    base = build_policy(spec.contestant, seed=base_seed, role="contestant")
-    policy = build_llm_assist_policy(
-        spec.contestant_deck,
-        base=base,
-        client=client,
-        config=AssistConfig(budget_per_game=spec.llm_budget, model=spec.llm_model),
-        seed=base_seed,
-        opponent_name=opp,
-    )
-    opp_policy = expert_policy(opp, seed=derive_seed(spec.base_seed + task.seed, "opp", opp))
-    if task.side == 0:
-        deck0, deck1 = deck_spec(spec.contestant_deck), deck_spec(opp)
-        pol0, pol1 = policy, opp_policy
-    else:
-        deck0, deck1 = deck_spec(opp), deck_spec(spec.contestant_deck)
-        pol0, pol1 = opp_policy, policy
-    record = run_match(deck0, deck1, pol0, pol1, seed=spec.base_seed + task.seed)
-    interventions = [iv.as_dict() for iv in getattr(policy, "interventions", [])]
-    row: dict[str, Any] = {
-        "task_index": task.index,
-        "deck0": record.deck0,
-        "deck1": record.deck1,
-        "seed": record.seed,
-        "winner": record.winner,
-        "rounds": record.rounds,
-        "wall_seconds": round(record.wall_seconds, 3),
-        "error": record.error,
-        "truncated": record.truncated,
-        "decisions0": record.decisions0,
-        "decisions1": record.decisions1,
-        "fallbacks0": record.fallbacks0,
-        "fallbacks1": record.fallbacks1,
-        "llm_calls": len(interventions),
-        "llm_changed": sum(1 for iv in interventions if iv.get("changed")),
-        "llm_failed": sum(1 for iv in interventions if iv.get("error")),
-    }
-    return _enrich(row, task, spec)
-
-
 def run_protocol(
     spec: ProtocolSpec,
     *,
     raw_path: Path | None = None,
     progress: bool = True,
-    client: Any = None,
 ) -> list[dict[str, Any]]:
     """Run every pending task, streaming enriched rows; resume by task_index."""
     tasks = {t.index: t for t in spec.tasks()}
@@ -289,28 +230,17 @@ def run_protocol(
     pending = [t for t in tasks.values() if t.index not in done]
 
     try:
-        if spec.mode == LLM:
-            assert stream is not None, "LLM mode requires a raw_path to stream to"
-            if client is None:
-                raise RuntimeError("LLM mode requested but no client is available")
-            for i, task in enumerate(pending, 1):
-                row = _run_llm_task(spec, task, client=client)
-                stream.append(row)
-                if progress and (i % 10 == 0 or i == len(pending)):
-                    print(f"[eval] {i}/{len(pending)} {task.opponent} seed={task.seed} "
-                          f"side={task.side} winner={row['winner']}")
-        else:
-            match_tasks = [task.to_match(spec) for task in pending]
+        match_tasks = [task.to_match(spec) for task in pending]
 
-            def _on_result(row: dict[str, Any]) -> None:
-                task = tasks[int(row["task_index"])]
-                enriched = _enrich(row, task, spec)
-                if stream is not None:
-                    stream.append(enriched)
+        def _on_result(row: dict[str, Any]) -> None:
+            task = tasks[int(row["task_index"])]
+            enriched = _enrich(row, task, spec)
+            if stream is not None:
+                stream.append(enriched)
 
-            fresh = run_tasks(match_tasks, workers=spec.workers, on_result=_on_result)
-            if stream is None:
-                return [_enrich(row, tasks[int(row["task_index"])], spec) for row in fresh]
+        fresh = run_tasks(match_tasks, workers=spec.workers, on_result=_on_result)
+        if stream is None:
+            return [_enrich(row, tasks[int(row["task_index"])], spec) for row in fresh]
     finally:
         if stream is not None:
             stream.close()
@@ -450,9 +380,6 @@ def build_parser() -> argparse.ArgumentParser:
         choices=[0, 1],
         help="which player(s) the contestant occupies (both cancels first-player bias)",
     )
-    parser.add_argument("--mode", choices=[PURE, LLM], default=PURE)
-    parser.add_argument("--llm-budget", type=int, default=6)
-    parser.add_argument("--llm-model", default="deepseek-chat")
     parser.add_argument("--baseline", default=None, help="optional A/B baseline policy spec")
     parser.add_argument("--baseline-deck", default=None)
     parser.add_argument("--workers", type=int, default=None,
@@ -557,23 +484,13 @@ def main(argv: list[str] | None = None) -> int:
         workers=workers,
         base_seed=args.seed_start,
         tag=args.tag,
-        llm_budget=args.llm_budget,
-        llm_model=args.llm_model,
     )
 
     raw_path = None if args.no_write else data_dir("eval", f"{spec.tag}.jsonl")
-    client = None
-    if spec.mode == LLM:
-        from common.llm import build_llm_client
-
-        client = build_llm_client()
-        if client is None:
-            raise SystemExit("LLM mode requested but no client/key is available")
-
     print(f"[eval] {len(spec.opponents)} opponents x {len(spec.seeds)} seeds x "
           f"{len(spec.sides)} sides = {len(spec.tasks())} matches "
           f"(mode={spec.mode}, contestant={spec.contestant})")
-    rows = run_protocol(spec, raw_path=raw_path, client=client)
+    rows = run_protocol(spec, raw_path=raw_path)
 
     anchors, anchors_source = load_anchors(args.anchors)
     report = {
@@ -618,12 +535,10 @@ def main(argv: list[str] | None = None) -> int:
             workers=workers,
             base_seed=args.seed_start,
             tag=f"{spec.tag}__baseline",
-            llm_budget=args.llm_budget,
-            llm_model=args.llm_model,
         )
         baseline_raw = None if args.no_write else data_dir("eval", f"{baseline_spec.tag}.jsonl")
         print(f"[eval] baseline: {baseline_spec.contestant} ({len(baseline_spec.tasks())} matches)")
-        baseline_rows = run_protocol(baseline_spec, raw_path=baseline_raw, client=client)
+        baseline_rows = run_protocol(baseline_spec, raw_path=baseline_raw)
         paired = paired_difference(
             outcomes_from_rows(rows), outcomes_from_rows(baseline_rows)
         )

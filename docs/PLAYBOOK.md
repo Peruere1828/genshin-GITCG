@@ -11,28 +11,35 @@
 - 只对 **parity+** 的 deck 开阶梯：底座 BC 对同 deck 专家的配对 Δ 下界 ≥ −0.02，且 `fallback/error = 0`。
 - 结构性劣势 deck（Skirk 系、SA）不进阶梯；先换 deck 或补 teacher。
 
-**方法**
+**方法**（D31 现行配方）
 
-1. 底座：该 deck 认证最优的 BC 臂（不是共享 anchor）。
+1. 底座：该 deck 认证最优的 BC 臂（不是共享 anchor）；先确认 parity 与 `fallback/error = 0`。
 2. 采集：当前策略 `#t=1.0` 自对弈 2,000 局（20 对手 × 100 seeds），每轮换新种子。
-3. 更新：`--loss pg`（REINFORCE + value baseline + entropy 0.01 + grad-clip 1.0），1 epoch、lr 3e-5，从当前策略 `--init-from`。
-4. 认证：`eval_protocol`，20 对手 × 10 seeds × 双向 = 400 配对局；**每轮换全新种子**；预注册 `CI_low ≥ −0.02` 且点估计 >0。
-5. 重复 2–4，典型 3 轮；第 1–2 轮在 parity 附近多为噪声。
+3. 更新：`--loss pg --batch-games 50 --batch-samples-cap 8192 --epochs 2 --lr 2e-5 --pg-anchor-kl 0.2
+   --pg-entropy 0.01 --grad-clip 1.0`，从当前策略 `--init-from`。
+   **不要用旧的 lr 3e-5 / 1 epoch**：整局 batch 每步梯度强得多，参数必须按 §7.7 的响应曲线重标。
+4. 筛选：`eval_protocol` 20 对手 × 20 seeds × 双向 = 800 配对局；只看配对 Δ 点估计与 CI。
+5. 认证：按 D32 跑**两套互不相交的 1,600 配对局**；两套都 `CI_low(Δ)>0` 且点估计 >0 才是 stable PASS，
+   单套只记 provisional。
 
-**证据**
+**证据（D32 结算后）**
 
-| deck | 起点 | r1 | r2 | r3 | 最终 |
-|---|---|---:|---:|---:|---:|
-| `double_geo_navia` | 0.66–0.72 | +0.100 | +0.058 | **+0.188** | **0.880 / Δ +0.168**，800 配对，gate PASS |
-| `unyielding_geo` | 0.82–0.83 | −0.040 | +0.043 | **+0.105** | **0.909 / Δ +0.055**，800 配对，gate PASS |
-| `dvalin_bonk` | 0.7575 | +0.038 | +0.030 | +0.033 | 平台 +3pp，未过 CI |
+| deck | 套 1 pooled / Δ | 套 2 pooled / Δ | 判定 |
+|---|---|---|---|
+| `double_geo_navia` | 0.881 / +0.187 [+0.163,+0.211] | 0.894 / +0.187 [+0.162,+0.212] | **STABLE PASS** |
+| `unyielding_geo` | 0.911 / +0.078 [+0.057,+0.098] | 0.888 / +0.046 [+0.025,+0.066] | **STABLE PASS** |
+| `shenhe_double_swirl` | 0.757 / +0.099 [+0.074,+0.124] | 0.768 / +0.097 [+0.073,+0.121] | **STABLE PASS** |
+| `dvalin_bonk` | 0.765 / +0.031 [+0.008,+0.053] | 0.745 / +0.014 [−0.010,+0.038] | **provisional**（冻结阶梯） |
 
-来源：`reports/EXPLOIT_LADDER.md`、`reports/SPECIALISTS.md`、`reports/explore/plan_strength_2day_kaggle.md`。
+来源：`reports/explore/cert_*`、`reports/SPECIALISTS.md`、`reports/explore/next_plan_20261121.md`。
 
 **命令**
 
 ```bash
 bash kaggle/grids/run_single_deck_rl.sh <deck> <tag> <teacher-ckpt> <collect-seed> 100 <eval-seed>
+python -m scripts.eval_protocol --contestant neural:<ckpt> --contestant-deck <deck> \
+  --seeds 40 --seed-start <fresh> --workers 10 --strict-ci \
+  --baseline expert:<deck> --tag <tag>
 python -m scripts.specialist_table    # 生成 reports/SPECIALISTS.md
 ```
 
@@ -40,6 +47,7 @@ python -m scripts.specialist_table    # 生成 reports/SPECIALISTS.md
 
 - 连续两轮 Δ 不涨或为负 → 停，不要继续加轮。
 - 底座不是 parity+ → 先修底座，不要开 PG。
+- 单套认证通过但第二套不复现 → 降 provisional 并冻结该 deck 的阶梯（D32）；下次换机制（如 GAE）。
 - 同种子对照不复现 → 视为种子运气，不进 PLAYBOOK。
 
 ## 2. 逐 deck 的稠密 BC 底座
@@ -122,15 +130,15 @@ python -m train.collect --deck <deck> --all-opponents --seed-start 0 --seed-coun
 python -m scripts.datafirst_bc_store --replays data/replays/<tag> --store-cache data/store/<tag>.pt
 ```
 
-## 6. NPC PvE 调试系统（独立门禁）
+## 6. NPC PvE 调试系统（辅助线，不进口径）
 
-- 定位：调试/训练辅助，不进口径验收。
+- 定位：调试/训练辅助；**不参与强度验收**（D33 保留，D29 冻结扩功能）。
 - 门禁 PvE-v1：`configs/npc/contestant_deck.json` × 16 关 × 多种子，三星 ≥60%；当前 PASS 74.7%，但支援区/多轮挑战与游戏内机制不一致需标注。
 - 入口：`npc/README.md`、`configs/npc/README.md`、`docs/howto/npc-pve.md`。
 
-## 7. Web 人机调试接口（独立线）
+## 7. Web 人机调试接口（辅助线，不进口径）
 
-- 定位：对 AI 的调试接口，不进口径验收。
+- 定位：对 AI 的调试接口；**不参与强度验收**（D33 保留）。
 - 能力：standalone overlay、浏览器↔Python 桥、按 `(session, who)` 隔离、`/notify` seq 护栏、反选、NPC 阵容、续局、逐决策日志。
 - 入口：`web/README.md`、`docs/howto/web-debug.md`。
 
@@ -152,12 +160,12 @@ python -m scripts.datafirst_bc_store --replays data/replays/<tag> --store-cache 
 
 **注意**：这条只保证"不破坏"，不保证"有用"。本次 history/特权实测都是零增益，见 `failures/008`。
 
-## 7.6 1-epoch PG 必须加 KL 锚（方差控制）
+## 7.6 PG 必须加 KL 锚（方差控制）
 
 `--loss pg` 单 epoch、lr 3e-5 的更新量在 seed 间可达 **±10pp 胜率**（同数据同 recipe：
 +0.015 / −0.128）。这会把任何 2–3pp 的特征效应埋掉。
 
-做法：`--pg-anchor-kl 0.1`（`KL(π‖π_init)`，`π_init` = `--init-from` 那个 checkpoint），
+做法：`--pg-anchor-kl 0.1–0.2`（`KL(π‖π_init)`，`π_init` = `--init-from` 那个 checkpoint），
 实测 3 个 seed 的 val_acc 极差 **7pp → 3pp**，引擎 Δ 收敛到 teacher 水平（不再是随机游走）。
 
 ```bash
@@ -230,9 +238,25 @@ notification 47 → 1.0 个/决策。等价性：`check_notify_parity` 在 scrip
 与语言无关；换 C++ 只在换成廉价 mutation 表示（arena/结构共享）时才有额外收益。
 `record_events=True` / `probe_stall` / PvE 要 mutation 流，必须留在 `full` 模式。
 
+## 7.9 价值头门禁（GAE 前置）
+
+`--loss pg` 的 advantage 是 `G − V`；价值头偏乐观会压缩所有 advantage。开 GAE/TD(λ) 前：
+
+```bash
+python -m scripts.fit_value_calibration --store <store> --checkpoint <ckpt> \
+  --folds 5 --out reports/train/value_calib_<tag>.json --report reports/train/value_calib_<tag>.md
+```
+
+- 门禁：`[0.2,0.8]` 内最差分箱误差 **<5pp**（忽略 n<30 的箱）且 within-matchup AUC **≥0.55**。
+- 分箱**等宽**（分位数分箱会切碎并列预测）；评估用**按局分组的 5 折 CV**（拟合与评估不共享局）。
+- 实测：BC 臂 PASS（band 3.3pp / AUC 0.714）；PG 后 FAIL（band 13.1pp，Platt 救到 5.2pp）。
+- 结论：**critic 必须单独拟合/每轮重校准**；不要沿用"策略与 critic 一起训"。
+
 ## 8. 不要写进 PLAYBOOK 的东西
 
 - 只有一次 run、没有独立种子复验的 +Δ。
 - `val_acc`/训练损失涨、引擎不涨的“改进”。
-- AWR/Q/DMC/搜索蒸馏/胜局筛选/matchup 重加权/20-deck 单模型（均已有负结果，见 `docs/failures/`）。
+- AWR/Q/DMC/搜索蒸馏/胜局筛选/matchup 重加权/20-deck 单模型（均已有负结果，见 `docs/failures/`；
+  对应实验代码已在 D33 清理）。
+- LLM 辅助强度（已从代码移除，D33）；搜索 actor/teacher（D23/D30）。
 - 未过 parity 的新结构（id、FiLM、candidate attention）。

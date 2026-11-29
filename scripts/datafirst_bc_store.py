@@ -70,8 +70,7 @@ def _is_val(seed: int, seed_start: int, val_every: int) -> bool:
 
 def _reorder(store: Store, order: Sequence[int]) -> None:
     for field_name in (
-        "tokens", "options", "teacher", "value",
-        "b_hand", "b_deck", "b_hist", "b_hsize", "b_burst", "b_mask", "keys", "priv",
+        "tokens", "options", "teacher", "value", "keys", "priv",
     ):
         seq = getattr(store, field_name)
         if len(seq) != len(order):
@@ -97,7 +96,7 @@ def load_store_any(
     ``max_seed`` keeps only games whose seed is below it — the balanced way to size a
     multi-deck store (every deck/opponent contributes the same seed window).
     """
-    empty = lambda: Store([], [], [], [], [], [], [], [], [], [], [], [])
+    empty = lambda: Store(tokens=[], options=[], teacher=[], value=[], keys=[])
     train, val = empty(), empty()
     n_games = n_skipped = n_dup = n_events = n_filtered = 0
     n_definition_ids = 0
@@ -136,25 +135,6 @@ def load_store_any(
             dest.options.append(_tensor(obs["option_features"]).to(device))
             dest.teacher.append(int(payload["teacher_index"]))
             dest.value.append(float(payload["value_target"]))
-            bt = obs.get("belief_target") or {}
-            hand = _tensor(bt.get("group_hand_presence", ()))
-            deck_t = _tensor(bt.get("group_remaining_deck_presence", ()))
-            hist = _tensor(bt.get("hand_histogram", ()))
-            hsize = float(bt.get("hand_size", 0.0))
-            burst = float(bt.get("burst_ready_count", 0.0))
-            dest.b_hand.append(hand.to(device))
-            dest.b_deck.append(deck_t.to(device))
-            dest.b_hist.append(hist.to(device))
-            dest.b_hsize.append(hsize)
-            dest.b_burst.append(burst)
-            # Label is "present" when any god's-eye marginal is non-zero.
-            sig = (
-                hsize > 0.0
-                or bool((hand > 0.0).any())
-                or bool((deck_t > 0.0).any())
-                or bool((hist > 0.0).any())
-            )
-            dest.b_mask.append(bool(sig))
             # D30: privileged (god's-eye) state -> critic only. Decoded from either
             # the compact dense envelope or a legacy float list; missing -> empty.
             priv = _tensor(obs.get("privileged_state", ()))

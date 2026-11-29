@@ -8,7 +8,7 @@ reschedule targets.
 
 This script streams the collector's per-game JSONL records, converts each
 decision **straight to compact per-sample tensors** (tokens ``(T,65)``, options
-``(K,68)``, belief labels), drops the Python objects, and keeps only the tensors
+``(K,68)``), drops the Python objects, and keeps only the tensors
 in RAM.  Batches are padded to the *batch* max at train time (originals stay
 variable length, so no global ``K=256`` padding blow-up).  Memory is therefore
 ~16 KB/sample instead of ~200 KB/sample, which is what makes a few 1e5-sample run
@@ -30,8 +30,7 @@ their per-game budget — which keeps both determinism and the bounded
 (~16 KB/sample) memory footprint. Without a cap a single pass suffices, since the
 post-load sort already makes the result order-independent.
 
-Pure-policy BC: hard ``teacher_index`` CE + episode-outcome value regression +
-optional belief head, i.e. the cold-start arm of ``train.distill``.
+Pure-policy BC: hard ``teacher_index`` CE + episode-outcome value regression.
 
 Usage::
 
@@ -69,13 +68,6 @@ class Store:
     options: list[torch.Tensor]     # each (K_i, 68) float32
     teacher: list[int]
     value: list[float]
-    # belief labels (god's-eye targets); empty list when capture_targets=False
-    b_hand: list[torch.Tensor]      # (G,) float32
-    b_deck: list[torch.Tensor]      # (G,)
-    b_hist: list[torch.Tensor]      # (V,)
-    b_hsize: list[float]
-    b_burst: list[float]
-    b_mask: list[bool]
     keys: list[tuple[str, str, int, int]]  # (deck, opponent, seed, step_index) for sorting
     # D30 privileged critic: per-sample god's-eye state, ``(P,)`` float32 or an
     # empty tensor when the corpus does not carry it. Never used by the actor.
@@ -107,12 +99,6 @@ class Store:
             options=take(self.options),
             teacher=take(self.teacher),
             value=take(self.value),
-            b_hand=take(self.b_hand),
-            b_deck=take(self.b_deck),
-            b_hist=take(self.b_hist),
-            b_hsize=take(self.b_hsize),
-            b_burst=take(self.b_burst),
-            b_mask=take(self.b_mask),
             keys=take(self.keys),
             priv=take(self.priv) if self.priv else [],
             has_history=bool(self.has_history),
@@ -302,8 +288,8 @@ def load_store(
     games. Without a cap a single pass is enough because the final sort removes
     any dependence on file order.
     """
-    train = Store([], [], [], [], [], [], [], [], [], [], [], [])
-    val = Store([], [], [], [], [], [], [], [], [], [], [], [])
+    train = Store(tokens=[], options=[], teacher=[], value=[], keys=[])
+    val = Store(tokens=[], options=[], teacher=[], value=[], keys=[])
     caps_set = max_train_samples is not None or max_val_samples is not None
     n_skipped = n_dup = 0
     remaining: dict[tuple[str, str, int], int] | None = None
@@ -352,25 +338,6 @@ def load_store(
             )
             dest.teacher.append(int(payload["teacher_index"]))
             dest.value.append(float(payload["value_target"]))
-            bt = obs.get("belief_target") or {}
-            dest.b_hand.append(
-                torch.tensor(bt.get("group_hand_presence", ()), dtype=torch.float32, device=device)
-            )
-            dest.b_deck.append(
-                torch.tensor(bt.get("group_remaining_deck_presence", ()), dtype=torch.float32, device=device)
-            )
-            dest.b_hist.append(
-                torch.tensor(bt.get("hand_histogram", ()), dtype=torch.float32, device=device)
-            )
-            dest.b_hsize.append(float(bt.get("hand_size", 0.0)))
-            dest.b_burst.append(float(bt.get("burst_ready_count", 0.0)))
-            sig = (
-                float(bt.get("hand_size", 0.0)) > 0.0
-                or any(float(v) > 0.0 for v in bt.get("group_hand_presence", ()))
-                or any(float(v) > 0.0 for v in bt.get("group_remaining_deck_presence", ()))
-                or any(float(v) > 0.0 for v in bt.get("hand_histogram", ()))
-            )
-            dest.b_mask.append(bool(sig))
             dest.priv.append(_decode_privileged(obs.get("privileged_state")).to(device))
             dest.keys.append((deck, opponent, seed, int(payload.get("step_index", 0))))
         n_games += 1
@@ -403,7 +370,7 @@ def load_store(
 def _reorder(store: Store, order: Sequence[int]) -> None:
     for field_name in (
         "tokens", "options", "teacher", "value",
-        "b_hand", "b_deck", "b_hist", "b_hsize", "b_burst", "b_mask", "keys", "priv",
+        "keys", "priv",
     ):
         seq = getattr(store, field_name)
         if len(seq) != len(order):
@@ -411,100 +378,6 @@ def _reorder(store: Store, order: Sequence[int]) -> None:
             # for a newer field; leave it empty rather than failing the reorder.
             continue
         setattr(store, field_name, [seq[i] for i in order])
-
-
-def matchup_weights_for_store(store: Store, *, mode: str, strength: float = 1.0,
-                              floor: float = 0.45) -> list[float] | None:
-    """Per-sample weights that rebalance matchups (H5, floor attack).
-
-    Groups are ``(deck, opponent)`` — everything in the key but the step index — and
-    the group's own win rate comes from the stored episode scores. ``None`` means
-    "unweighted" so callers can skip the multiply entirely (the default path stays
-    byte-for-byte the historical BC loss).
-
-    ``balance`` uses inverse frequency: a matchup with n samples gets weight
-    ``mean(n) / n``, so a corpus where the targeted worst matchups carry 4x the
-    games does not simply drown the other matchups (and vice versa).
-    ``deficit`` is evidence-driven: only groups below the M4 floor get boosted,
-    proportionally to how far below they are.
-    """
-    if mode in ("none", "", None):
-        return None
-    groups: dict[Any, list[int]] = {}
-    scores: dict[Any, list[float]] = {}
-    for i, key in enumerate(store.keys):
-        group = tuple(key[:-1])
-        groups.setdefault(group, []).append(i)
-        scores.setdefault(group, []).append(float(store.value[i]))
-    counts = {g: len(idx) for g, idx in groups.items()}
-    if not counts:
-        return None
-    if mode == "balance":
-        target = sum(counts.values()) / len(counts)
-        group_weight = {g: target / n for g, n in counts.items()}
-    elif mode == "deficit":
-        group_weight = {}
-        for group, idx in groups.items():
-            rate = sum(scores[group]) / len(idx)
-            group_weight[group] = 1.0 + strength * max(0.0, floor - rate)
-    else:
-        raise ValueError(f"unknown matchup_weight mode: {mode!r}")
-    weights = [0.0] * len(store.keys)
-    for group, idx in groups.items():
-        for i in idx:
-            weights[i] = group_weight[group]
-    mean = sum(weights) / len(weights)
-    return [w / mean for w in weights] if mean > 0 else None
-
-
-def _apply_sample_weights(loss_per_sample: torch.Tensor, index: Sequence[int],
-                          sample_weights: Sequence[float] | None) -> torch.Tensor:
-    if sample_weights is None:
-        return loss_per_sample.mean()
-    w = torch.tensor([float(sample_weights[i]) for i in index],
-                     dtype=loss_per_sample.dtype, device=loss_per_sample.device)
-    return (w * loss_per_sample).mean()
-
-
-def _game_last_steps(store: Store) -> dict[tuple[Any, ...], int]:
-    """Highest ``step_index`` seen per game (used for discounted MC returns).
-
-    Tolerates both key layouts seen on disk: ``(opponent, seed, step)`` from the
-    older store builder and ``(deck, opponent, seed, step)`` from the current one —
-    the step is always the last element and the game identity is everything before it.
-    """
-    last: dict[tuple[Any, ...], int] = {}
-    for key in store.keys:
-        game = tuple(key[:-1])
-        step = int(key[-1])
-        if step > last.get(game, -1):
-            last[game] = step
-    return last
-
-
-def q_scale_for_store(store: Store, *, target: str, gamma: float) -> list[float] | None:
-    """Per-sample ``gamma ** steps_remaining`` factors (``None`` for episode targets).
-
-    ``steps_remaining`` = the game's last step index minus this sample's step index,
-    so the last decision of a game gets weight 1.0. This gives the Q target a
-    little credit assignment without needing a next-state bootstrap.
-    """
-    if target != "discount":
-        return None
-    last = _game_last_steps(store)
-    return [
-        float(gamma) ** (last[tuple(k[:-1])] - int(k[-1]))
-        for k in store.keys
-    ]
-
-
-def _q_targets(values: torch.Tensor, index: Sequence[int], q_scale: Sequence[float] | None) -> torch.Tensor:
-    if q_scale is None:
-        return values
-    scale = torch.tensor(
-        [float(q_scale[i]) for i in index], dtype=values.dtype, device=values.device
-    )
-    return values * scale
 
 
 def _collate(store: Store, index: Sequence[int], device: str):
@@ -554,35 +427,6 @@ def _collate_privileged(store: Store, index: Sequence[int], device: str):
         if int(vec.numel()):
             out[row] = vec.to(dtype=torch.float32).reshape(-1)
     return out.to(device)
-
-
-def _belief_batch(store: Store, index: Sequence[int], device: str):
-    if not store.b_hand[index[0]].numel() and not store.b_hist[index[0]].numel():
-        return None
-    return {
-        "b_hand": torch.stack([store.b_hand[i] for i in index]).to(device),
-        "b_deck": torch.stack([store.b_deck[i] for i in index]).to(device),
-        "b_hist": torch.stack([store.b_hist[i] for i in index]).to(device),
-        "b_hsize": torch.tensor([store.b_hsize[i] for i in index], dtype=torch.float32, device=device),
-        "b_burst": torch.tensor([store.b_burst[i] for i in index], dtype=torch.float32, device=device),
-        "b_mask": torch.tensor([store.b_mask[i] for i in index], dtype=torch.bool, device=device),
-    }
-
-
-def _belief_loss(belief, bt) -> torch.Tensor:
-    if belief is None or bt is None:
-        return torch.zeros((), device=bt["b_hsize"].device if bt else "cpu")
-    from train.belief_head import BeliefTargetBatch, belief_loss
-
-    targets = BeliefTargetBatch(
-        group_hand_presence=bt["b_hand"],
-        group_deck_presence=bt["b_deck"],
-        hand_histogram=bt["b_hist"],
-        hand_size=bt["b_hsize"],
-        burst_ready=bt["b_burst"],
-        mask=bt["b_mask"],
-    )
-    return belief_loss(belief, targets)
 
 
 def _value_loss(value: torch.Tensor, targets: torch.Tensor, config, model) -> torch.Tensor:
@@ -669,70 +513,47 @@ def game_batches(
         yield batch
 
 
-def run_batch(model, store, index, device, value_coef, belief_coef, has_belief,
-              config=None, q_scale=None, sample_weights=None, privileged=None,
-              anchor=None):
+def run_batch(model, store, index, device, value_coef,
+              config=None, privileged=None, anchor=None):
     tokens, token_mask, options, option_mask, teacher, values = _collate(store, index, device)
     if privileged is None and config is not None and getattr(config, "privileged", False):
         # D30: privileged state feeds the critic only; the policy loss below is
         # still computed from the public-observation logits alone.
         privileged = _collate_privileged(store, index, device)
-    if has_belief or privileged is not None:
-        logits, value, belief = model.forward_all(
+    if privileged is not None:
+        logits, value = model.forward_all(
             tokens, token_mask, options, option_mask, privileged=privileged
         )
     else:
         logits, value = model(tokens, token_mask, options, option_mask)
-        belief = None
     loss_kind = getattr(config, "loss", "ce") if config is not None else "ce"
     extra: dict[str, float] = {}
-    if loss_kind == "q":
-        # DouZero-style: only the played (teacher) action's Q is supervised; the
-        # shared option features let the unscored actions inherit a ranking.
-        target = _q_targets(values, index, q_scale)
-        q_played = logits.gather(1, teacher.unsqueeze(1)).squeeze(1)
-        policy_loss = F.mse_loss(q_played, target)
-        extra["q_mse"] = float(policy_loss.item())
+    raw = F.cross_entropy(logits, teacher, reduction="none")
+    if loss_kind == "ce":
+        policy_loss = raw.mean()
+    elif loss_kind == "pg":
+        # Online RL: ``teacher`` is the action the *sampling* policy took.
+        logp = F.log_softmax(logits, dim=-1)
+        chosen = logp.gather(1, teacher.unsqueeze(1)).squeeze(1)
+        adv = values - value.detach()          # terminal return minus baseline
+        # Normalise only when there is real spread: a batch drawn from a handful of
+        # games often has a ~0 std, and dividing by it produced NaN/huge gradients
+        # on the first round (2026-10-20). Clamp as a second safety net.
+        if getattr(config, "pg_advantage_norm", True) and adv.numel() > 1:
+            std = adv.std()
+            if torch.isfinite(std) and float(std) > 1e-3:
+                adv = (adv - adv.mean()) / (std + 1e-6)
+        adv = adv.clamp(-5.0, 5.0)
+        # Mask padded options: log_softmax gives -inf there and 0 * -inf = NaN
+        # (this is exactly what produced the first-round NaN, 2026-10-20).
+        safe = torch.where(option_mask, logp, torch.zeros_like(logp))
+        entropy = -(safe.exp() * safe).sum(dim=-1).mean()
+        policy_loss = -(chosen * adv).mean() - float(config.pg_entropy) * entropy
+        extra["entropy"] = float(entropy.item())
+        extra["adv_mean"] = float(adv.mean().item())
     else:
-        raw = F.cross_entropy(logits, teacher, reduction="none")
-        if loss_kind == "awr":
-            beta = float(getattr(config, "awr_beta", 1.0))
-            max_w = float(getattr(config, "awr_max_weight", 10.0))
-            # in-batch advantage baseline: the model's own value head (detached)
-            adv = values - value.detach()
-            weights = torch.exp(beta * adv).clamp(max=max_w)
-            weights = weights / weights.mean().clamp(min=1e-6)
-            policy_loss = (weights * raw).mean()
-            extra["w_mean"] = float(weights.mean().item())
-            extra["w_max"] = float(weights.max().item())
-        elif loss_kind == "ce":
-            # H5: optional matchup reweighting; ``sample_weights=None`` reproduces
-            # the historical plain CE mean exactly.
-            policy_loss = _apply_sample_weights(raw, index, sample_weights)
-        elif loss_kind == "pg":
-            # Online RL: ``teacher`` is the action the *sampling* policy took.
-            logp = F.log_softmax(logits, dim=-1)
-            chosen = logp.gather(1, teacher.unsqueeze(1)).squeeze(1)
-            adv = values - value.detach()          # terminal return minus baseline
-            # Normalise only when there is real spread: a batch drawn from a handful of
-            # games often has a ~0 std, and dividing by it produced NaN/huge gradients
-            # on the first round (2026-10-20). Clamp as a second safety net.
-            if getattr(config, "pg_advantage_norm", True) and adv.numel() > 1:
-                std = adv.std()
-                if torch.isfinite(std) and float(std) > 1e-3:
-                    adv = (adv - adv.mean()) / (std + 1e-6)
-            adv = adv.clamp(-5.0, 5.0)
-            # Mask padded options: log_softmax gives -inf there and 0 * -inf = NaN
-            # (this is exactly what produced the first-round NaN, 2026-10-20).
-            safe = torch.where(option_mask, logp, torch.zeros_like(logp))
-            entropy = -(safe.exp() * safe).sum(dim=-1).mean()
-            policy_loss = -(chosen * adv).mean() - float(config.pg_entropy) * entropy
-            extra["entropy"] = float(entropy.item())
-            extra["adv_mean"] = float(adv.mean().item())
-        else:
-            raise ValueError(f"unknown loss kind: {loss_kind!r}")
+        raise ValueError(f"unknown loss kind: {loss_kind!r}")
     mse = _value_loss(value, values, config, model)
-    bl = _belief_loss(belief, _belief_batch(store, index, device)) if has_belief else torch.zeros((), device=device)
     if anchor is not None and getattr(config, "pg_anchor_kl", 0.0):
         # Trust region around the warm-started policy: KL(pi || pi_anchor) over the
         # *legal* options only. Both log-softmaxes are masked the same way, because
@@ -747,24 +568,23 @@ def run_batch(model, store, index, device, value_coef, belief_coef, has_belief,
         kl = (logp_student.exp() * (logp_student - logp_anchor)).sum(dim=-1).mean()
         policy_loss = policy_loss + float(config.pg_anchor_kl) * kl
         extra["kl"] = float(kl.item())
-    loss = policy_loss + value_coef * mse + belief_coef * bl
+    loss = policy_loss + value_coef * mse
     with torch.no_grad():
         acc = (logits.argmax(dim=-1) == teacher).float().mean()
     return loss, {"ce": float(policy_loss.item()), "value": float(mse.item()),
-                  "belief": float(bl.item()), "acc": float(acc.item()), **extra}
+                  "acc": float(acc.item()), **extra}
 
 
 @torch.no_grad()
-def evaluate(model, store, config, device, has_belief, q_scale=None, sample_weights=None):
+def evaluate(model, store, config, device):
     model.eval()
     if len(store) == 0:
-        return {"ce": 0.0, "value": 0.0, "belief": 0.0, "acc": 0.0, "n": 0}
+        return {"ce": 0.0, "value": 0.0, "acc": 0.0, "n": 0}
     n = len(store)
     agg: dict[str, float] = {}
     for start in range(0, n, config.batch_size):
         index = list(range(start, min(start + config.batch_size, n)))
-        _, info = run_batch(model, store, index, device, config.value_coef,
-                            config.belief_coef, has_belief, config, q_scale, sample_weights)
+        _, info = run_batch(model, store, index, device, config.value_coef, config)
         for key, val in info.items():
             agg[key] = agg.get(key, 0.0) + float(val) * len(index)
     for key in agg:
@@ -780,7 +600,6 @@ class Config:
     lr: float = 1e-3
     batch_size: int = 128
     value_coef: float = 0.5
-    belief_coef: float = 0.5
     weight_decay: float = 0.0
     seed: int = 0
     device: str = "cpu"
@@ -793,19 +612,9 @@ class Config:
     best_path: str | None = None
     best_epoch: int = -1
     best_metric: float | None = None
-    # --- offline-RL policy targets (H2 of the 2-day strength plan) ----------
-    # "ce"  = behaviour cloning (default, unchanged);
-    # "awr" = advantage-weighted CE: w = exp(beta * (G - V(s))) from the model's
-    #         own (detached) value head, normalised to mean 1 and clipped;
-    # "q"   = DouZero-style action value: MSE of Q(s, a_teacher) to the MC return
-    #         (optionally discounted by the remaining steps of that game). The
-    #         head stays a per-option scorer, so ``argmax`` at inference is a
-    #         greedy Q policy (``neural:<ckpt>`` needs no change).
+    # "ce" = behaviour cloning (default); "pg" = REINFORCE with the value
+    # baseline on self-play data (see the online-RL section below).
     loss: str = "ce"
-    awr_beta: float = 1.0
-    awr_max_weight: float = 10.0
-    q_target: str = "episode"   # "episode" | "discount"
-    q_gamma: float = 0.97
     # --- H3 value calibration -------------------------------------------------
     # "mse"  = historical regression on the episode score (default);
     # "brier"= same target but for a sigmoid value head (proper scoring rule);
@@ -814,16 +623,6 @@ class Config:
     # also fights the optimistic bias a plain MSE head develops.
     value_loss: str = "mse"
     value_smooth: float = 0.0
-    # --- H5 matchup weighting (floor attack) ----------------------------------
-    # "none"  = every sample counts once (default);
-    # "balance" = inverse-frequency across (deck, opponent) groups, so a deck that
-    #             was collected 80 seeds × 20 opponents counts each matchup equally;
-    # "deficit" = upweight groups whose own episode win rate is below ``floor``
-    #             (weight = 1 + strength * (floor - rate)), i.e. mine the matchups
-    #             the current data loses. Weights are normalised to mean 1.
-    matchup_weight: str = "none"
-    matchup_weight_strength: float = 1.0
-    matchup_floor: float = 0.45
     # --- online RL (policy gradient on self-play data) -------------------------
     # ``loss="pg"`` treats the stored ``teacher_index`` as the *action sampled by the
     # current policy* (collect with ``neural:<ckpt>#t=<temp>``) and does REINFORCE
@@ -867,7 +666,6 @@ def train(
     val_store: Store,
     model,
     config: Config,
-    has_belief: bool,
     *,
     encoder_config: dict[str, Any] | None = None,
 ):
@@ -904,30 +702,7 @@ def train(
         )
     opt = torch.optim.Adam(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
     n = len(train_store)
-    q_scale = (
-        q_scale_for_store(train_store, target=config.q_target, gamma=config.q_gamma)
-        if config.loss == "q" else None
-    )
-    val_q_scale = (
-        q_scale_for_store(val_store, target=config.q_target, gamma=config.q_gamma)
-        if config.loss == "q" and val_store is not None and len(val_store) else None
-    )
-    sample_weights = matchup_weights_for_store(
-        train_store, mode=config.matchup_weight,
-        strength=config.matchup_weight_strength, floor=config.matchup_floor,
-    )
-    if sample_weights is not None:
-        print(f"[train] matchup weighting: {config.matchup_weight} "
-              f"(mean 1.0, min {min(sample_weights):.3f}, max {max(sample_weights):.3f})", flush=True)
     order0 = list(range(n))
-    if getattr(config, "batch_games", 0):
-        n_games = len(game_groups(train_store))
-        print(
-            f"[train] game batches: >={config.batch_games} games/step "
-            f"(cap {getattr(config, 'batch_samples_cap', 8192)} samples), "
-            f"{n_games} games, ~{max(1, n_games // max(1, int(config.batch_games)))} steps/epoch",
-            flush=True,
-        )
     import random as _random
 
     rng = _random.Random(config.seed)
@@ -936,7 +711,7 @@ def train(
     best_score: float | None = None
     t0 = time.perf_counter()
     for epoch in range(config.epochs):
-        agg = {"loss": 0.0, "ce": 0.0, "value": 0.0, "belief": 0.0, "acc": 0.0}
+        agg = {"loss": 0.0, "ce": 0.0, "value": 0.0, "acc": 0.0}
         nb = 0
         if getattr(config, "batch_games", 0):
             # Whole-game batches: the episode return is constant inside a game, so
@@ -959,13 +734,13 @@ def train(
             if not index:
                 continue
             opt.zero_grad(set_to_none=True)
-            loss, info = run_batch(model, train_store, index, config.device, config.value_coef, config.belief_coef, has_belief, config, q_scale, sample_weights, anchor=anchor)
+            loss, info = run_batch(model, train_store, index, config.device, config.value_coef, config, anchor=anchor)
             loss.backward()
             if getattr(config, "grad_clip", 0.0):
                 torch.nn.utils.clip_grad_norm_(model.parameters(), float(config.grad_clip))
             opt.step()
             agg["loss"] += float(loss.item())
-            for k in ("ce", "value", "belief", "acc", "kl"):
+            for k in ("ce", "value", "acc", "kl"):
                 if k in info:
                     agg[k] = agg.get(k, 0.0) + info[k]
             nb += 1
@@ -973,11 +748,10 @@ def train(
             agg[k] /= max(1, nb)
         row = {"epoch": epoch, **{k: round(v, 5) for k, v in agg.items()}}
         if val_store is not None and len(val_store):
-            v = evaluate(model, val_store, config, config.device, has_belief, val_q_scale)
+            v = evaluate(model, val_store, config, config.device)
             row["val_ce"] = round(v["ce"], 5)
             row["val_acc"] = round(v["acc"], 4)
             row["val_value"] = round(v["value"], 5)
-            row["val_belief"] = round(v["belief"], 5)
             row["val_n"] = int(v.get("n", 0))
             for extra in ("q_mse", "w_mean", "w_max"):
                 if extra in v:
@@ -1035,7 +809,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--d-model", type=int, default=256)
     p.add_argument("--n-layers", type=int, default=2)
     p.add_argument("--n-heads", type=int, default=4)
-    p.add_argument("--belief", action="store_true")
     p.add_argument("--privileged", action="store_true",
                    help="D30: train the value head on the god's-eye privileged state "
                         "(critic only; the actor sees the public observation alone)")
@@ -1125,7 +898,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.arch == "transformer":
         cfg = transformer_config_for_encoder(
-            encoder, belief=args.belief, d_model=args.d_model,
+            encoder, d_model=args.d_model,
             n_layers=args.n_layers, n_heads=args.n_heads,
             privileged=args.privileged, privileged_dropout=args.privileged_dropout,
             history=args.history_branch,
@@ -1133,12 +906,11 @@ def main(argv: list[str] | None = None) -> int:
         model = TransformerCVPN(cfg)
     else:
         cfg = config_for_encoder(
-            encoder, belief=args.belief, d_model=args.d_model,
+            encoder, d_model=args.d_model,
             privileged=args.privileged, privileged_dropout=args.privileged_dropout,
             history=args.history_branch,
         )
         model = CVPN(cfg)
-    has_belief = bool(getattr(model, "has_belief", False))
     has_history = store_history_flag(train_store)
     meta.setdefault("has_history", has_history)
     print(f"[store] history channel present in tokens: {has_history}", flush=True)
@@ -1157,7 +929,7 @@ def main(argv: list[str] | None = None) -> int:
         history_branch=bool(getattr(model.config, "history_branch", False)),
     )
     history, train_seconds = train(
-        train_store, val_store, model, config, has_belief,
+        train_store, val_store, model, config,
         encoder_config=encoder.to_dict(),
     )
     model.save(
@@ -1168,7 +940,6 @@ def main(argv: list[str] | None = None) -> int:
         "generated": _dt.datetime.now().isoformat(timespec="seconds"),
         "arch": args.arch,
         "d_model": args.d_model,
-        "belief_head": has_belief,
         "has_history": has_history,
         "history_branch": bool(getattr(model.config, "history_branch", False)),
         "config": asdict(config),

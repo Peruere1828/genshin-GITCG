@@ -12,14 +12,13 @@ the process-global low-level action codes (see AGENTS.md "重放确定性坑").
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields as dataclass_fields
 from typing import Any, Mapping, Sequence
 
 import torch
 from torch import nn
 
 from reps.observation_encoder import EncodedObservation
-from train.belief_head import BeliefHead, BeliefOutput
 
 
 @dataclass(frozen=True)
@@ -30,13 +29,6 @@ class CVPNConfig:
     option_hidden: int = 256
     value_hidden: int = 128
     dropout: float = 0.0
-    # M3-CPU S-C (G7): optional belief head. ``belief_group_dim`` = the
-    # ``reps.belief_groups`` marginal count, ``belief_card_dim`` = the encoder's
-    # card-vocabulary size. Both 0 (the default) keeps the historical
-    # policy+value network and loads pre-S-C checkpoints unchanged.
-    belief_group_dim: int = 0
-    belief_card_dim: int = 0
-    belief_hidden: int = 128
     # H3 (value calibration): "identity" keeps the historical linear head (default);
     # "sigmoid" makes the head emit a probability, which is what Brier/BCE-trained
     # runs and the search frontier want. Recorded in the checkpoint, so consumers
@@ -71,6 +63,19 @@ class CVPNConfig:
 
 PRIVILEGED_PARAM_PREFIXES = ("priv_proj.", "priv_null")
 HISTORY_PARAM_PREFIXES = ("hist_proj.",)
+
+
+
+def _config_from_payload(config_cls, payload: Mapping[str, Any]):
+    """Build a config from a checkpoint, dropping keys this version no longer has.
+
+    Checkpoints written by older runs may carry retired fields (e.g. the S-C
+    belief head). Filtering by the current dataclass keeps every such checkpoint
+    loadable instead of failing on an unexpected keyword.
+    """
+    known = {f.name for f in dataclass_fields(config_cls)}
+    kwargs = {k: v for k, v in dict(payload["config"]).items() if k in known}
+    return config_cls(**kwargs)
 
 
 def history_token_mask(tokens: torch.Tensor, token_mask: torch.Tensor) -> torch.Tensor:
@@ -204,14 +209,6 @@ class CVPN(nn.Module):
             nn.init.zeros_(self.hist_proj.weight)
             nn.init.zeros_(self.hist_proj.bias)
         self.value_head = _build_value_head(d, config)
-        self.has_belief = bool(config.belief_group_dim or config.belief_card_dim)
-        if self.has_belief:
-            self.belief_head = BeliefHead(
-                d,
-                group_dim=config.belief_group_dim,
-                card_dim=config.belief_card_dim,
-                hidden=config.belief_hidden,
-            )
         self.has_ids = bool(config.id_buckets and config.id_buckets > 1)
         if self.has_ids:
             from reps.observation_encoder import definition_feature_indices
@@ -247,8 +244,8 @@ class CVPN(nn.Module):
         options: torch.Tensor,         # (B, K, option_dim)
         option_mask: torch.Tensor,     # (B, K) bool
         privileged: torch.Tensor | None = None,  # (B, privileged_dim) god's-eye state
-    ) -> tuple[torch.Tensor, torch.Tensor, BeliefOutput | None]:
-        """Policy logits, value, and the (optional) belief prediction in one pass.
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Policy logits and value in one pass.
 
         D30: ``privileged`` reaches the *value* head only. The logits are computed
         from the public observation alone and are bit-identical whether or not
@@ -277,8 +274,7 @@ class CVPN(nn.Module):
         value = activate_value(
             self._value_from(global_vec, privileged).squeeze(-1), self.config
         )  # (B,)
-        belief = self.belief_head(global_vec) if self.has_belief else None
-        return logits, value, belief
+        return logits, value
 
     def _value_from(self, global_vec: torch.Tensor, privileged: torch.Tensor | None) -> torch.Tensor:
         """Raw critic output ``(B, 1)``; the only consumer of privileged state.
@@ -309,7 +305,7 @@ class CVPN(nn.Module):
         options: torch.Tensor,         # (B, K, option_dim)
         option_mask: torch.Tensor,     # (B, K) bool
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        logits, value, _ = self.forward_all(tokens, token_mask, options, option_mask)
+        logits, value = self.forward_all(tokens, token_mask, options, option_mask)
         return logits, value
 
     # -- persistence ------------------------------------------------------------
@@ -336,7 +332,7 @@ class CVPN(nn.Module):
     @classmethod
     def load(cls, path: str) -> "CVPN":
         payload = torch.load(path, map_location="cpu", weights_only=False)
-        model = cls(CVPNConfig(**payload["config"]))
+        model = cls(_config_from_payload(CVPNConfig, payload))
         model.load_state_dict(payload["state_dict"])
         model.eval()
         return model
@@ -353,13 +349,10 @@ def checkpoint_encoder_config(path: str) -> dict | None:
 
 
 def config_for_encoder(
-    encoder, *, belief: bool = False, privileged: bool = False,
+    encoder, *, privileged: bool = False,
     history: bool = False, **overrides
 ) -> CVPNConfig:
     base = dict(token_dim=encoder.token_dim, option_dim=encoder.option_dim)
-    if belief:
-        base["belief_group_dim"] = int(encoder.belief_group_dim)
-        base["belief_card_dim"] = int(encoder.belief_histogram_dim)
     if privileged:
         # D30: privileged state goes to the critic only (never the actor).
         base["privileged_dim"] = int(encoder.privileged_state_dim)
@@ -407,9 +400,9 @@ def load_cvpn_model(path: str) -> nn.Module:
     _validate_checkpoint_definition_indices(payload, path)
     arch = payload.get("arch")
     if arch == "transformer_cvpn":
-        model: nn.Module = TransformerCVPN(TransformerCVPNConfig(**payload["config"]))
+        model: nn.Module = TransformerCVPN(_config_from_payload(TransformerCVPNConfig, payload))
     elif arch in (None, "cvpn"):
-        model = CVPN(CVPNConfig(**payload["config"]))
+        model = CVPN(_config_from_payload(CVPNConfig, payload))
     else:
         raise ValueError(f"unknown checkpoint arch: {arch!r} in {path}")
     model.load_state_dict(payload["state_dict"])
@@ -507,10 +500,6 @@ class TransformerCVPNConfig:
     option_hidden: int = 256
     value_hidden: int = 128
     dropout: float = 0.0
-    # M3-CPU S-C (G7) belief head, mirroring :class:`CVPNConfig`.
-    belief_group_dim: int = 0
-    belief_card_dim: int = 0
-    belief_hidden: int = 128
     value_activation: str = "identity"
     # A2: learned card/entity identity (see CVPNConfig).
     id_buckets: int = 0
@@ -575,14 +564,6 @@ class TransformerCVPN(nn.Module):
             nn.init.zeros_(self.hist_proj.weight)
             nn.init.zeros_(self.hist_proj.bias)
         self.value_head = _build_value_head(d, config)
-        self.has_belief = bool(config.belief_group_dim or config.belief_card_dim)
-        if self.has_belief:
-            self.belief_head = BeliefHead(
-                d,
-                group_dim=config.belief_group_dim,
-                card_dim=config.belief_card_dim,
-                hidden=config.belief_hidden,
-            )
         self.has_ids = bool(config.id_buckets and config.id_buckets > 1)
         if self.has_ids:
             from reps.observation_encoder import definition_feature_indices
@@ -618,7 +599,7 @@ class TransformerCVPN(nn.Module):
         options: torch.Tensor,         # (B, K, option_dim)
         option_mask: torch.Tensor,     # (B, K) bool
         privileged: torch.Tensor | None = None,  # (B, privileged_dim) god's-eye state
-    ) -> tuple[torch.Tensor, torch.Tensor, BeliefOutput | None]:
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Same contract as :meth:`CVPN.forward_all` (D30: critic-only privileged)."""
         pad = ~token_mask  # True = ignore in attention
         embedded = self._with_ids(self.token_proj(tokens), tokens, option=False)
@@ -627,7 +608,7 @@ class TransformerCVPN(nn.Module):
         # ``pooled`` is the *public* pool; history rows are pooled separately. The
         # encoder and the option cross-attention still see every non-padded token
         # (history included), so the transformer keeps both routes: history through
-        # attention for the actor, and through ``hist_proj`` for value/belief.
+        # attention for the actor, and through ``hist_proj`` for value.
         hist_mask = history_token_mask(tokens, token_mask)
         public_mask = token_mask.to(torch.bool) & ~hist_mask
         pooled = masked_mean(encoded, public_mask)  # (B, d)
@@ -642,8 +623,7 @@ class TransformerCVPN(nn.Module):
         logits = self.option_scorer(torch.cat([attended, option_vec], dim=-1)).squeeze(-1)
         logits = logits.masked_fill(~option_mask, float("-inf"))
         value = activate_value(self._value_from(pooled, privileged).squeeze(-1), self.config)
-        belief = self.belief_head(pooled) if self.has_belief else None
-        return logits, value, belief
+        return logits, value
 
     def _value_from(self, pooled: torch.Tensor, privileged: torch.Tensor | None) -> torch.Tensor:
         """Raw critic output ``(B, 1)``; additive privileged conditioning (D30)."""
@@ -669,7 +649,7 @@ class TransformerCVPN(nn.Module):
         options: torch.Tensor,         # (B, K, option_dim)
         option_mask: torch.Tensor,     # (B, K) bool
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        logits, value, _ = self.forward_all(tokens, token_mask, options, option_mask)
+        logits, value = self.forward_all(tokens, token_mask, options, option_mask)
         return logits, value
 
     def save(self, path: str, encoder_config: dict | None = None) -> None:
@@ -691,20 +671,17 @@ class TransformerCVPN(nn.Module):
     @classmethod
     def load(cls, path: str) -> "TransformerCVPN":
         payload = torch.load(path, map_location="cpu", weights_only=False)
-        model = cls(TransformerCVPNConfig(**payload["config"]))
+        model = cls(_config_from_payload(TransformerCVPNConfig, payload))
         model.load_state_dict(payload["state_dict"])
         model.eval()
         return model
 
 
 def transformer_config_for_encoder(
-    encoder, *, belief: bool = False, privileged: bool = False,
+    encoder, *, privileged: bool = False,
     history: bool = False, **overrides
 ) -> TransformerCVPNConfig:
     base = dict(token_dim=encoder.token_dim, option_dim=encoder.option_dim)
-    if belief:
-        base["belief_group_dim"] = int(encoder.belief_group_dim)
-        base["belief_card_dim"] = int(encoder.belief_histogram_dim)
     if privileged:
         # D30: privileged state goes to the critic only (never the actor).
         base["privileged_dim"] = int(encoder.privileged_state_dim)
