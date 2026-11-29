@@ -62,11 +62,16 @@
   ② 冻结 critic 的 PG 臂沿用联合训练 critic 的 lr（KL 0.27/0.86，对照 0.013）。
   修法：value 输入 detach（`detach_value_input`）+ `p1b` lr 阶梯（λ=0.95，lr 2e-6/5e-6/1e-5 + 同 lr 对照）。
   **v24 (`p1b`) 已排队**；只有 KL<0.05 的那一档进 3-seed 比较。
-- **P1 引擎级结论（800 配对局，seeds 13000/13100，`neural:` 对 `neural:`）**：
-  GAE(λ=.95) 轮 vs 其来源 `tg3`：Δ **+0.006** [−0.014,+0.027]（功效 0.09，n=800 只能看 ≥4pp）；
-  同 KL 机制对照（gae95 vs cal，均 lr 5e-6，KL 0.0045 / 0.0055）：Δ **−0.016** [−0.033,+0.002]，
-  conservative CI_low **−0.041 → 非劣失败**。→ 该配置下 GAE 无收益且未过非劣，不放大；
-  按自家规则仍需 ≥3 seeds 才能判死。
+- **P1 在 Kaggle 上跑通（`fmyh1828/gitcg-train-cpu`，mode `p1b_cpu`，5/5 ok，60 min）**：
+  GPU 队列被"batch GPU session 2"卡住（配额只用了 0.74/30h），改用 CPU kernel；
+  `p1b_critic_pub` 的 val_acc **8 个 epoch 恒为 0.8194** → trunk 冻结成功；
+  KL 阶梯（Kaggle / 本地）：lr 2e-6 0.0016/0.0013、5e-6 0.0044/0.0045、1e-5 0.0083/0.0125，
+  cal 5e-6 0.0036/0.0055 → **gae 与 cal 在 5e-6 上 KL 匹配（0.0044 vs 0.0036）**。
+- **P1 引擎结论（D34 规模：seeds 13200+，3,200 配对局）**：gae95_lr5e6 vs cal_lr5e6
+  Δ **+0.0022** [−0.006,+0.010]，conservative CI_low −0.006，非劣通过，n=3,200（SE≈0.4pp）
+  → **GAE 与同 KL 的冻结-critic 对照无可测差异（≥1.3pp 的增益可排除）**。
+  先前 800 局的 −1.6pp 是噪声（同一对臂、不同种子），不再引用；
+  vs 来源 `tg3` 的 +0.6pp 同样只是 null。
 - **P2 第一次结果（v23，4 臂 OK + 本地复现）：结构化特权 critic 不成立**。同一 2000 局
   expert-vs-expert 语料、同一 eval 划分（9,000 样本，按局 5 折）：
   init `tg3` band 11.0pp / AUC 0.782；public critic 9.1 / 8.7pp、AUC 0.786 / 0.772；
